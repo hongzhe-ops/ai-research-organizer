@@ -332,6 +332,7 @@ const zh: Dict = {
 
 export const dict: Record<Lang, Dict> = { en, zh }
 
+/** Chinese by default; English is one click away in the header. */
 export function defaultLang(): Lang {
-  return typeof navigator !== 'undefined' && navigator.language?.toLowerCase().startsWith('zh') ? 'zh' : 'en'
+  return 'zh'
 }
