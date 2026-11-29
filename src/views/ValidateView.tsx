@@ -1,16 +1,17 @@
-import { AlertTriangle, CheckCircle2, ChevronDown, CircleDashed, Pencil, Scale, Search, Signature, XCircle } from 'lucide-react'
+import { AlertTriangle, CheckCheck, CheckCircle2, ChevronDown, CircleDashed, Pencil, Scale, Search, Signature, XCircle } from 'lucide-react'
 import { useState } from 'react'
 import { StepGuide } from '../components/Flow'
 import { Button, StatusChip, cx } from '../components/ui'
-import { flags, stepDone, useStore, useT } from '../store'
+import { flags, quickConfirmable, stepDone, useStore, useT } from '../store'
 import type { Insight, LogEntry, Origin } from '../types'
 
 type Issue = { tone: 'bad' | 'warn' | 'ok' | 'muted'; icon: typeof Pencil; text: string }
 
 export function ValidateView() {
-  const { project: p, go } = useStore()
+  const { project: p, go, confirmInsights, setInsightStatus } = useStore()
   const T = useT()
   const t = T.validate
+  const W = T.workspace
   const [who, setWho] = useState<Origin | 'all'>('all')
   const [showLog, setShowLog] = useState(false)
   const fmt = new Intl.DateTimeFormat(T.date, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
@@ -63,7 +64,10 @@ export function ValidateView() {
               <h2 className="text-[15px] font-semibold">{t.checklist}</h2>
               <p className="mt-0.5 text-xs text-muted">{t.checklistSub}</p>
             </div>
-            {done && <Button size="sm" variant="primary" onClick={() => go({ view: 'export' })}><CheckCircle2 size={14} />06 {T.steps.export.label}</Button>}
+            <div className="flex gap-2">
+              {p.insights.some((i) => quickConfirmable(p, i)) && <Button size="sm" variant={done ? 'outline' : 'primary'} title={W.bulkHint} onClick={() => confirmInsights(p.insights.filter((i) => quickConfirmable(p, i)).map((i) => i.id))}><CheckCheck size={14} />{W.bulkConfirm(p.insights.filter((i) => quickConfirmable(p, i)).length)}</Button>}
+              {done && <Button size="sm" variant="primary" onClick={() => go({ view: 'export' })}><CheckCircle2 size={14} />06 {T.steps.export.label}</Button>}
+            </div>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-[13px]">
@@ -94,7 +98,10 @@ export function ValidateView() {
                         ))}
                       </ul>
                     </td>
-                    <td className="px-5 py-3 text-right"><Button size="sm" variant="outline" onClick={() => go({ view: 'workspace', insightId: i.id })}>{t.open}</Button></td>
+                    <td className="px-5 py-3 text-right whitespace-nowrap">
+                      {quickConfirmable(p, i) && <Button size="sm" variant="primary" className="mr-1.5" onClick={() => setInsightStatus(i.id, 'confirmed')}><CheckCircle2 size={12} />{W.quickConfirm}</Button>}
+                      <Button size="sm" variant="outline" onClick={() => go({ view: 'workspace', insightId: i.id })}>{t.open}</Button>
+                    </td>
                   </tr>
                 ))}
               </tbody>

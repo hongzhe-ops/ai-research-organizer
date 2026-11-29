@@ -71,6 +71,8 @@ interface State {
   setLastRun: (r?: RunSummary) => void
   replaceAI: (patch: Partial<Pick<Project, 'evidence' | 'themes' | 'insights' | 'intercepted' | 'opportunities'>>) => void
   setOpportunityStatus: (id: string, status: Status) => void
+  confirmInsights: (ids: string[]) => void
+  confirmOpportunities: (ids: string[]) => void
 }
 
 const short = (q: string) => (q.length > 60 ? `${q.slice(0, 57)}…` : q)
@@ -300,6 +302,19 @@ export const useStore = create<State>()(
           const t = get().project.test
           if (t && !t.finishedAt && t.opened[id] && !t.located[id]) patch((p) => ({ test: { ...p.test!, located: { ...p.test!.located, [id]: Date.now() } } }))
         },
+        confirmInsights: (ids) => {
+          if (!ids.length) return
+          const set_ = new Set(ids)
+          patch((p) => ({ insights: p.insights.map((x) => (set_.has(x.id) ? { ...x, status: 'confirmed', isNew: false, investigation: undefined } : x)) }))
+          ids.forEach(markDecided)
+          log('researcher', T().bulkIn(ids.length))
+        },
+        confirmOpportunities: (ids) => {
+          if (!ids.length) return
+          const set_ = new Set(ids)
+          patch((p) => ({ opportunities: p.opportunities.map((x) => (set_.has(x.id) ? { ...x, status: 'confirmed', isNew: false } : x)) }))
+          log('researcher', T().bulkOpp(ids.length))
+        },
         setOpportunityStatus: (id, status) => {
           const o = get().project.opportunities.find((x) => x.id === id)
           patch((p) => ({ opportunities: p.opportunities.map((x) => (x.id === id ? { ...x, status, isNew: false } : x)) }))
@@ -427,4 +442,11 @@ export function locator(s: Source | undefined, quote: string, T: Dict) {
   if (pages.length) return T.loc.page(Number(pages[pages.length - 1][1]))
   const done = before.split('\n').slice(0, -1).filter((x) => x.trim()).length
   return T.loc.para(done + 1)
+}
+
+/** An AI draft that can be confirmed in one click: it has support and nothing that calls for a closer look. */
+export function quickConfirmable(p: Project, i: Insight) {
+  if (i.status !== 'suggested' || !i.supporting.length || i.investigation || i.needsReview) return false
+  const f = flags(p, i)
+  return !f.single && !f.disagreement
 }

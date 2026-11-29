@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowLeft, ArrowLeftRight, Check, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Eye, History, Layers, Lightbulb, Pencil, PenLine, RotateCcw, Scale, Search, Unlink, Wand2, X } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, CheckCheck, ArrowLeftRight, Check, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Eye, History, Layers, Lightbulb, Pencil, PenLine, RotateCcw, Scale, Search, Unlink, Wand2, X } from 'lucide-react'
 import { SourceReader } from '../components/SourceReader'
 import { useEffect, useMemo, useState } from 'react'
 import { evidenceSufficiency } from '../ai/pipeline'
@@ -8,7 +8,7 @@ import { EvidenceCard } from '../components/EvidenceCard'
 import { NewBadge, RunBanner, StepGuide } from '../components/Flow'
 import { Button, Dialog, Field, FieldGroup, SourceIcon, StatusChip, cardClass, cx, inputCls } from '../components/ui'
 import { locate } from '../lib/text'
-import { coverage, flags, locator, sourceLabel, sourceMeta, typeSummary, usage, useStore, useT } from '../store'
+import { coverage, flags, locator, quickConfirmable, sourceLabel, sourceMeta, typeSummary, usage, useStore, useT } from '../store'
 import type { Evidence, Insight, Opportunity, Project } from '../types'
 
 /* ---------- helpers ---------- */
@@ -52,7 +52,7 @@ function RewriteDialog({ insight, onClose }: { insight: Insight; onClose: () => 
   )
 }
 
-function RejectDialog({ insight, onClose }: { insight: Insight; onClose: () => void }) {
+function RejectDialog({ insight, onClose, onDone }: { insight: Insight; onClose: () => void; onDone?: () => void }) {
   const { setInsightStatus } = useStore()
   const T = useT()
   const t = T.workspace
@@ -63,6 +63,7 @@ function RejectDialog({ insight, onClose }: { insight: Insight; onClose: () => v
     if (!chip && !note.trim()) return setErr(t.errChip)
     setInsightStatus(insight.id, 'rejected', [chip, note.trim()].filter(Boolean).join(T.common.colon))
     onClose()
+    onDone?.()
   }
   return (
     <Dialog title={t.rejectT} onClose={onClose}>
@@ -95,7 +96,7 @@ function InsufficientDialog({ q, people, onAnyway, onClose }: { q: number; peopl
   )
 }
 
-function InvestigateDialog({ insight, onClose }: { insight: Insight; onClose: () => void }) {
+function InvestigateDialog({ insight, onClose, onDone }: { insight: Insight; onClose: () => void; onDone?: () => void }) {
   const { setInvestigation } = useStore()
   const T = useT()
   const t = T.workspace
@@ -104,6 +105,7 @@ function InvestigateDialog({ insight, onClose }: { insight: Insight; onClose: ()
   const save = () => {
     setInvestigation(insight.id, [chip, note.trim()].filter(Boolean).join(T.common.colon))
     onClose()
+    onDone?.()
   }
   return (
     <Dialog title={t.investigateT} onClose={onClose}>
@@ -301,7 +303,7 @@ function EvidenceGroup({ insight, ids, stance, onLocate }: { insight: Insight; i
   )
 }
 
-function InsightDetail({ i, onLocate }: { i: Insight; onLocate: (e: Evidence) => void }) {
+function InsightDetail({ i, onLocate, onDecided }: { i: Insight; onLocate: (e: Evidence) => void; onDecided: () => void }) {
   const { project: p, setInsightStatus, setInvestigation } = useStore()
   const T = useT()
   const t = T.workspace
@@ -328,7 +330,7 @@ function InsightDetail({ i, onLocate }: { i: Insight; onLocate: (e: Evidence) =>
       {i.decisionNote && <p className="mt-2 text-xs text-ink">{t.decisionNote}{T.common.colon}{i.decisionNote}</p>}
 
       <div className="mt-3 flex flex-wrap gap-1.5">
-        {i.status === 'suggested' && <Button size="sm" variant="primary" disabled={!i.supporting.length} title={!i.supporting.length ? t.needSupport : undefined} onClick={() => setInsightStatus(i.id, 'confirmed')}><Check size={13} />{t.confirm}</Button>}
+        {i.status === 'suggested' && <Button size="sm" variant="primary" disabled={!i.supporting.length} title={!i.supporting.length ? t.needSupport : undefined} onClick={() => { setInsightStatus(i.id, 'confirmed'); onDecided() }}><Check size={13} />{t.confirm}</Button>}
         {i.status !== 'suggested' && i.needsReview && <Button size="sm" variant="primary" disabled={!i.supporting.length} onClick={() => setInsightStatus(i.id, i.status)}><Check size={13} />{t.confirm}</Button>}
         {i.status !== 'rejected' && <Button size="sm" onClick={() => setDialog('rewrite')}><PenLine size={13} />{t.rewrite}</Button>}
         {i.status === 'suggested' && !i.investigation && <Button size="sm" variant="ghost" onClick={() => setDialog('investigate')}><Search size={13} />{t.investigate}</Button>}
@@ -368,8 +370,8 @@ function InsightDetail({ i, onLocate }: { i: Insight; onLocate: (e: Evidence) =>
         <EvidenceGroup insight={i} ids={i.counter} stance="counter" onLocate={onLocate} />
       </div>
       {dialog === 'rewrite' && <RewriteDialog insight={i} onClose={() => setDialog(null)} />}
-      {dialog === 'reject' && <RejectDialog insight={i} onClose={() => setDialog(null)} />}
-      {dialog === 'investigate' && <InvestigateDialog insight={i} onClose={() => setDialog(null)} />}
+      {dialog === 'reject' && <RejectDialog insight={i} onClose={() => setDialog(null)} onDone={onDecided} />}
+      {dialog === 'investigate' && <InvestigateDialog insight={i} onClose={() => setDialog(null)} onDone={onDecided} />}
     </div>
   )
 }
@@ -411,7 +413,7 @@ function TraceCard({ e, onBack, onPickInsight }: { e: Evidence; onBack: () => vo
 /* ---------- the workspace ---------- */
 
 export function WorkspaceView({ ai }: { ai: ReturnType<typeof useAI> }) {
-  const { project: p, nav, go, reviewed, markReviewed, progress, settings, trackOpen, trackLocate } = useStore()
+  const { project: p, nav, go, reviewed, markReviewed, progress, settings, trackOpen, trackLocate, confirmInsights, confirmOpportunities, setInsightStatus } = useStore()
   const T = useT()
   const t = T.workspace
   const [trace, setTrace] = useState<string | null>(null)
@@ -444,6 +446,15 @@ export function WorkspaceView({ ai }: { ai: ReturnType<typeof useAI> }) {
     const here = list.find((e) => e.sourceId === source?.id)
     const first = here || list[0]
     go({ view: 'workspace', insightId: id, sourceId: first?.sourceId || source?.id, focusEvidenceId: first?.id })
+  }
+  const quick = p.insights.filter((i) => quickConfirmable(p, i))
+  const quickOpps = p.opportunities.filter((o) => o.status === 'suggested' && o.insightIds.every((id) => { const i = p.insights.find((x) => x.id === id); return i && (i.status === 'confirmed' || i.status === 'edited') }))
+  /** After a decision, move straight on to the next insight that still needs one. */
+  const nextDraft = () => {
+    const cur = useStore.getState().project
+    const next = [...cur.insights].sort((a, b) => order[a.status] - order[b.status]).find((i) => i.status === 'suggested' && !i.investigation && i.id !== insight?.id)
+    if (next) pickInsight(next.id)
+    else go({ view: 'workspace', sourceId: source?.id })
   }
   const locateEv = (e: Evidence) => { if (insight) trackLocate(insight.id); go({ ...nav, view: 'workspace', sourceId: e.sourceId, focusEvidenceId: e.id }) }
   const step = (dir: 1 | -1) => {
@@ -548,7 +559,9 @@ export function WorkspaceView({ ai }: { ai: ReturnType<typeof useAI> }) {
             <>
               <div className="flex items-center justify-between border-b border-line px-4 py-3">
                 <h2 className="text-[13px] font-semibold">{t.insights} <span className="font-normal text-muted">{p.insights.length}</span></h2>
-                {!insight && p.insights.length > 0 && <span className="text-[11px] text-muted">{t.pick}</span>}
+                {quick.length > 0
+                  ? <Button size="sm" variant="primary" title={t.bulkHint} onClick={() => confirmInsights(quick.map((i) => i.id))}><CheckCheck size={13} />{t.bulkConfirm(quick.length)}</Button>
+                  : !insight && p.insights.length > 0 && <span className="text-[11px] text-muted">{t.pick}</span>}
               </div>
               <ul className="min-h-0 flex-1 overflow-y-auto">
                 {!p.insights.length && (
@@ -574,13 +587,26 @@ export function WorkspaceView({ ai }: { ai: ReturnType<typeof useAI> }) {
                           <p className={cx('quote text-[15px] leading-snug', i.status === 'rejected' && 'line-through decoration-graphite/60')}>{i.statement}</p>
                         </div>
                       </button>
-                      {open && <InsightDetail i={i} onLocate={locateEv} />}
+                      {!open && i.status === 'suggested' && !i.investigation && (
+                        <div className="-mt-1 flex items-center gap-2 px-4 pb-3 text-[11px]">
+                          <span className={i.supporting.length ? 'text-ink' : 'text-counter'}>{t.sup(i.supporting.length)}</span>
+                          {i.counter.length > 0 && <span className="text-counter">{t.con(i.counter.length)}</span>}
+                          <span className="ml-auto" />
+                          {quickConfirmable(p, i)
+                            ? <Button size="sm" variant="outline" onClick={() => setInsightStatus(i.id, 'confirmed')}><Check size={12} />{t.quickConfirm}</Button>
+                            : <Button size="sm" variant="ghost" onClick={() => pickInsight(i.id)}><Eye size={12} />{t.reviewFirst}</Button>}
+                        </div>
+                      )}
+                      {open && <InsightDetail i={i} onLocate={locateEv} onDecided={nextDraft} />}
                     </li>
                   )
                 })}
                 {p.opportunities.length > 0 && (
                   <li className="border-t-4 border-paper px-4 py-3">
-                    <h3 className="text-[13px] font-semibold">{t.opps} <span className="font-normal text-muted">{p.opportunities.length}</span></h3>
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-[13px] font-semibold">{t.opps} <span className="font-normal text-muted">{p.opportunities.length}</span></h3>
+                      {quickOpps.length > 0 && <Button size="sm" variant="outline" title={t.bulkOppHint} onClick={() => confirmOpportunities(quickOpps.map((o) => o.id))}><CheckCheck size={12} />{t.bulkOpp(quickOpps.length)}</Button>}
+                    </div>
                     <p className="mb-2 text-[11px] text-muted">{t.oppsHint}</p>
                     <div className="space-y-2">{p.opportunities.map((o) => <OpportunityCard key={o.id} o={o} onPickInsight={pickInsight} />)}</div>
                   </li>

@@ -39,7 +39,8 @@ Every step tells you what to do now, how much is left to review, and what comes 
 | Annotate a quote | Edit in place |
 | Adjust themes | Drag, merge, split, rename, lock |
 | Reject an AI insight | Quick reason chips, note optional |
-| Confirm an insight | Only possible with its evidence open |
+| Confirm a low-risk insight | One click from the list, or all at once (only drafts with supporting evidence and no risk flags) |
+| Confirm a flagged insight | Single participant, disagreement or affected by a change: only after opening its evidence |
 | Rewrite a finding | Every earlier wording is kept in its history |
 | Not sure yet | Park it for further investigation with a reason; it waits in the validation queue |
 
