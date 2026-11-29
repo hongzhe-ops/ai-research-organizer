@@ -41,10 +41,19 @@ Every step tells you what to do now, how much is left to review, and what comes 
 | Reject an AI insight | Quick reason chips, note optional |
 | Confirm an insight | Only possible with its evidence open |
 | Rewrite a finding | Every earlier wording is kept in its history |
+| Not sure yet | Park it for further investigation with a reason; it waits in the validation queue |
 
 ## The evidence workspace
 
 Three linked columns: sources and participants on the left, the transcript with evidence highlighted in the middle, insights and decisions on the right. Select an insight and its supporting (yellow) and challenging (red) quotes light up in the transcripts, with previous/next navigation across sources. Click any highlight to see which themes and insights use it. Select any passage to add evidence the AI missed.
+
+## Making AI judgements checkable
+
+Every supporting or challenging quote carries the AI's one-line reason for linking it, marked as an AI judgement to check against the source. Change the link and the AI reason is removed, so what remains is always the researcher's call.
+
+## Built-in usability test mode
+
+Settings → Usability test mode loads the demo with three planted AI errors: a quote wrongly marked as supporting, an overgeneralisation from one participant, and a quote whose meaning was misread. The tool records which errors the participant catches, how long each decision takes, and how long it takes to first open the source, then shows the results ready to copy.
 
 ## Designed failure states
 

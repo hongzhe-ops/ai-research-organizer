@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowLeft, ArrowLeftRight, Check, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Eye, History, Layers, Lightbulb, PenLine, RotateCcw, Scale, Unlink, Wand2, X } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, ArrowLeftRight, Check, ChevronDown, ChevronLeft, ChevronRight, ExternalLink, Eye, History, Layers, Lightbulb, Pencil, PenLine, RotateCcw, Scale, Search, Unlink, Wand2, X } from 'lucide-react'
 import { SourceReader } from '../components/SourceReader'
 import { useEffect, useMemo, useState } from 'react'
 import { evidenceSufficiency } from '../ai/pipeline'
@@ -94,6 +94,32 @@ function InsufficientDialog({ q, people, onAnyway, onClose }: { q: number; peopl
   )
 }
 
+function InvestigateDialog({ insight, onClose }: { insight: Insight; onClose: () => void }) {
+  const { setInvestigation } = useStore()
+  const T = useT()
+  const t = T.workspace
+  const [chip, setChip] = useState<string | null>(null)
+  const [note, setNote] = useState('')
+  const save = () => {
+    setInvestigation(insight.id, [chip, note.trim()].filter(Boolean).join(T.common.colon))
+    onClose()
+  }
+  return (
+    <Dialog title={t.investigateT} onClose={onClose}>
+      <p className="quote mb-4 rounded-md bg-paper p-3 text-[15px]">{insight.statement}</p>
+      <p className="mb-2 text-[13px] font-medium">{t.investigatePick}</p>
+      <div className="mb-4 flex flex-wrap gap-2">
+        {t.investigateChips.map((c) => (
+          <button key={c} onClick={() => setChip(chip === c ? null : c)} aria-pressed={chip === c}
+            className={cx('rounded-full border px-3 py-1.5 text-[13px]', chip === c ? 'border-warn bg-warn-soft text-warn' : 'border-line hover:border-[#C9CED8]')}>{c}</button>
+        ))}
+      </div>
+      <Field label={t.investigateNote}><input className={inputCls} value={note} onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()} /></Field>
+      <div className="flex justify-end gap-2"><Button onClick={onClose}>{T.common.cancel}</Button><Button variant="primary" onClick={save}><Search size={14} />{t.investigateSave}</Button></div>
+    </Dialog>
+  )
+}
+
 function NeedAIDialog({ onConnect, onManual, onClose }: { onConnect: () => void; onManual: () => void; onClose: () => void }) {
   const t = useT().workspace
   return (
@@ -150,6 +176,7 @@ function Flags({ i }: { i: Insight }) {
   return (
     <>
       {i.isNew && <NewBadge />}
+      {i.investigation && <span className="inline-flex items-center gap-1 rounded-full bg-warn-soft px-2 py-0.5 text-[11px] font-medium text-warn"><Search size={11} />{t.investigating}</span>}
       {f.needsReview && <span className="inline-flex items-center gap-1 rounded-full bg-warn-soft px-2 py-0.5 text-[11px] font-medium text-warn"><AlertTriangle size={11} />{t.needsReview}</span>}
       {f.single && <span className="inline-flex items-center gap-1 text-[11px] text-warn"><AlertTriangle size={11} />{t.single}</span>}
       {f.disagreement && <span className="inline-flex items-center gap-1 text-[11px] text-counter"><Scale size={11} />{t.disagreement}</span>}
@@ -178,7 +205,8 @@ function CoverageLine({ i }: { i: Insight }) {
 
 function EvidenceGroup({ insight, ids, stance, onLocate }: { insight: Insight; ids: string[]; stance: 'support' | 'counter'; onLocate: (e: Evidence) => void }) {
   const { project: p, flipStance, unlinkEvidence } = useStore()
-  const t = useT().workspace
+  const T = useT()
+  const t = T.workspace
   const list = ids.map((id) => p.evidence.find((e) => e.id === id)).filter(Boolean) as Evidence[]
   return (
     <div>
@@ -193,6 +221,11 @@ function EvidenceGroup({ insight, ids, stance, onLocate }: { insight: Insight; i
                 <span className="quote block text-[13.5px] leading-snug">“{e.quote}”</span>
                 <span className="mt-1 block text-[11px] text-muted">{sourceLabel(src)}</span>
               </button>
+              {insight.linkNotes?.[e.id] && (
+                <p title={t.aiLinkHint} className="mt-1 flex gap-1.5 rounded border border-dashed border-graphite/40 bg-white px-2 py-1 text-[11.5px] leading-snug text-graphite">
+                  <Pencil size={11} className="mt-0.5 shrink-0" /><span><span className="font-medium">{t.aiLink}{T.common.colon}</span>{insight.linkNotes[e.id]}</span>
+                </p>
+              )}
               {insight.status !== 'rejected' && (
                 <div className="mt-0.5 flex gap-3 pl-1">
                   <button onClick={() => flipStance(insight.id, e.id)} className="inline-flex items-center gap-1 text-[11px] text-muted hover:text-ink"><ArrowLeftRight size={10} />{stance === 'support' ? t.markCh : t.markSup}</button>
@@ -208,15 +241,21 @@ function EvidenceGroup({ insight, ids, stance, onLocate }: { insight: Insight; i
 }
 
 function InsightDetail({ i, onLocate }: { i: Insight; onLocate: (e: Evidence) => void }) {
-  const { project: p, setInsightStatus } = useStore()
+  const { project: p, setInsightStatus, setInvestigation } = useStore()
   const T = useT()
   const t = T.workspace
-  const [dialog, setDialog] = useState<'rewrite' | 'reject' | null>(null)
+  const [dialog, setDialog] = useState<'rewrite' | 'reject' | 'investigate' | null>(null)
   const [showHistory, setShowHistory] = useState(false)
   const fmt = new Intl.DateTimeFormat(T.date, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
   return (
     <div className="border-t border-line px-4 pt-3 pb-4">
       {i.needsReview && <p className="mb-3 flex gap-2 rounded-md bg-warn-soft p-2.5 text-xs text-warn"><AlertTriangle size={14} className="shrink-0" />{i.needsReview}</p>}
+      {i.investigation && (
+        <div className="mb-3 flex items-start gap-2 rounded-md bg-warn-soft p-2.5 text-xs text-warn">
+          <Search size={14} className="shrink-0" /><span className="flex-1">{t.investigating}{i.investigation.note ? `${T.common.colon}${i.investigation.note}` : ''}</span>
+          <button onClick={() => setInvestigation(i.id)} className="shrink-0 underline underline-offset-2">{t.resume}</button>
+        </div>
+      )}
       <CoverageLine i={i} />
       {i.themeIds.length > 0 && <p className="mt-1.5 flex items-start gap-1.5 text-xs text-muted"><Layers size={12} className="mt-0.5 shrink-0" />{i.themeIds.map((x) => p.themes.find((y) => y.id === x)?.name).filter(Boolean).join('；')}</p>}
       {i.decisionNote && <p className="mt-2 text-xs text-ink">{t.decisionNote}{T.common.colon}{i.decisionNote}</p>}
@@ -225,6 +264,7 @@ function InsightDetail({ i, onLocate }: { i: Insight; onLocate: (e: Evidence) =>
         {i.status === 'suggested' && <Button size="sm" variant="primary" onClick={() => setInsightStatus(i.id, 'confirmed')}><Check size={13} />{t.confirm}</Button>}
         {i.status !== 'suggested' && i.needsReview && <Button size="sm" variant="primary" onClick={() => setInsightStatus(i.id, i.status)}><Check size={13} />{t.confirm}</Button>}
         {i.status !== 'rejected' && <Button size="sm" onClick={() => setDialog('rewrite')}><PenLine size={13} />{t.rewrite}</Button>}
+        {i.status === 'suggested' && !i.investigation && <Button size="sm" variant="ghost" onClick={() => setDialog('investigate')}><Search size={13} />{t.investigate}</Button>}
         {i.status !== 'rejected' && <Button size="sm" variant="danger" onClick={() => setDialog('reject')}><X size={13} />{T.common.reject}</Button>}
         {i.status !== 'suggested' && <Button size="sm" variant="ghost" onClick={() => setInsightStatus(i.id, 'suggested')}><RotateCcw size={13} />{t.reopen}</Button>}
       </div>
@@ -254,6 +294,7 @@ function InsightDetail({ i, onLocate }: { i: Insight; onLocate: (e: Evidence) =>
       </div>
       {dialog === 'rewrite' && <RewriteDialog insight={i} onClose={() => setDialog(null)} />}
       {dialog === 'reject' && <RejectDialog insight={i} onClose={() => setDialog(null)} />}
+      {dialog === 'investigate' && <InvestigateDialog insight={i} onClose={() => setDialog(null)} />}
     </div>
   )
 }
@@ -295,7 +336,7 @@ function TraceCard({ e, onBack, onPickInsight }: { e: Evidence; onBack: () => vo
 /* ---------- the workspace ---------- */
 
 export function WorkspaceView({ ai }: { ai: ReturnType<typeof useAI> }) {
-  const { project: p, nav, go, reviewed, markReviewed, progress, settings } = useStore()
+  const { project: p, nav, go, reviewed, markReviewed, progress, settings, trackOpen, trackLocate } = useStore()
   const T = useT()
   const t = T.workspace
   const [trace, setTrace] = useState<string | null>(null)
@@ -311,7 +352,7 @@ export function WorkspaceView({ ai }: { ai: ReturnType<typeof useAI> }) {
   const insights = [...p.insights].sort((a, b) => order[a.status] - order[b.status])
   const chain = useMemo(() => (insight ? orderedEvidence(p, insight) : []), [p, insight])
 
-  useEffect(() => { if (insight) markReviewed(insight.id) }, [insight, markReviewed])
+  useEffect(() => { if (insight) { markReviewed(insight.id); trackOpen(insight.id) } }, [insight, markReviewed, trackOpen])
   useEffect(() => {
     if (!focusId) return
     document.getElementById(`hl-${focusId}`)?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
@@ -328,7 +369,7 @@ export function WorkspaceView({ ai }: { ai: ReturnType<typeof useAI> }) {
     const first = here || list[0]
     go({ view: 'workspace', insightId: id, sourceId: first?.sourceId || source?.id, focusEvidenceId: first?.id })
   }
-  const locateEv = (e: Evidence) => go({ ...nav, view: 'workspace', sourceId: e.sourceId, focusEvidenceId: e.id })
+  const locateEv = (e: Evidence) => { if (insight) trackLocate(insight.id); go({ ...nav, view: 'workspace', sourceId: e.sourceId, focusEvidenceId: e.id }) }
   const step = (dir: 1 | -1) => {
     if (!chain.length) return
     const idx = chain.findIndex((e) => e.id === focusId)
@@ -414,7 +455,7 @@ export function WorkspaceView({ ai }: { ai: ReturnType<typeof useAI> }) {
                 )}
               </div>
               <SourceReader source={source} markClass={markClass} focusId={focusId}
-                onMark={(ev) => { setTrace(ev.id); go({ ...nav, view: 'workspace', sourceId: source.id, focusEvidenceId: ev.id }) }}
+                onMark={(ev) => { if (insight) trackLocate(insight.id); setTrace(ev.id); go({ ...nav, view: 'workspace', sourceId: source.id, focusEvidenceId: ev.id }) }}
                 onAdded={(id) => { setTrace(id); go({ ...nav, view: 'workspace', sourceId: source.id, focusEvidenceId: id }) }}
                 className="min-h-0 flex-1 overflow-y-auto px-6 py-5" />
             </>

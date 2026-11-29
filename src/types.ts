@@ -61,6 +61,23 @@ export interface Insight {
   /** Set when something it depends on changed, e.g. a source was deleted. */
   needsReview?: string
   isNew?: boolean
+  /** Parked by the researcher until more evidence is checked. */
+  investigation?: { note: string; at: number }
+  /** AI's one-line reason why each quote supports or challenges this insight. */
+  linkNotes?: Record<string, string>
+}
+
+export type PlantedKind = 'stance' | 'overgeneral' | 'misread'
+export interface Planted { kind: PlantedKind; insightId: string; evidenceId?: string }
+
+/** A usability test session: planted AI errors plus timing, recorded in the browser. */
+export interface TestSession {
+  startedAt: number
+  finishedAt?: number
+  planted: Planted[]
+  opened: Record<string, number>
+  located: Record<string, number>
+  decided: Record<string, number>
 }
 
 /** A quote the AI proposed that did not appear in the source, so it was blocked. */
@@ -95,6 +112,7 @@ export interface Project {
   intercepted: Intercepted[]
   log: LogEntry[]
   lastRun?: RunSummary
+  test?: TestSession
 }
 
 export type Provider = 'anthropic' | 'openai'

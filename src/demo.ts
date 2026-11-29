@@ -159,6 +159,16 @@ const insights: Insight[] = [
   },
 ]
 
+
+const LINK_NOTES: Record<string, Record<string, string>> = {
+  i1: { e1: 'Lists several feedback channels that do not connect.', e2: 'States directly how much time collecting takes.', e17: 'Client convenience turns into sorting work for the designer.', e11: 'Channel and version confusion create extra tracking work.', e26: 'Paper data links scattered channels to more revision rounds.',
+    e14: 'A single call replaces scattered written feedback, so little sorting is needed.', e15: 'Once rules are agreed, scattered channels stop being a problem.', e7: 'With one shared tool, no extra sorting appeared.', e27: 'Paper finds agreed rules cancel out the effect of more channels.' },
+  i2: { e20: 'Explicitly wants clients to resolve conflicts themselves.', e23: 'Shown side by side, clients resolve conflicts on their own.', e4: 'Describes the burden of deciding for the client.', e21: 'Sees refereeing conflicts as outside the designer role.', e22: 'Solves conflict by naming a decision-maker, not by showing it.' },
+  i3: { e12: 'Missing approval records led directly to a dispute.', e25: 'Keeps approval records as self-protection.', e13: 'Explicitly wants an automatic record of who said what.', e6: 'Worries about the reputational risk of missing a comment.', e10: 'The bottleneck is waiting for a clear answer, not record-keeping.' },
+  i4: { e19: 'Asks to see why items were grouped, or trust is lost.', e18: 'The value of manual grouping is seeing the underlying problem.' },
+}
+insights.forEach((i) => { if (LINK_NOTES[i.id]) i.linkNotes = LINK_NOTES[i.id] })
+
 const intercepted: Intercepted[] = [
   { id: 'x1', sourceId: 's1', quote: 'Clients never read my emails, so I stopped sending them.', at: T0 + DAY + 3_600_000 },
   { id: 'x2', sourceId: 's4', quote: 'Calls are the only way clients take feedback seriously.', at: T0 + DAY + 3_600_000 },

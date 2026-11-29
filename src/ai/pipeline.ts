@@ -95,7 +95,8 @@ An insight is a single, specific, falsifiable statement about people (max 25 wor
 For every insight list the evidence that supports it AND any evidence that challenges, limits or contradicts it.
 Actively look for counter-evidence. Do not overstate: if only one participant or one source says something, say so in the wording.\nEach quote is labelled with its source type. Distinguish first-hand evidence (interviews, observation, surveys, reviews) from secondary evidence (papers, articles), and do not present a single paper's claim as what users do.
 Only use ids that are given to you. Reply with JSON only:
-[{"statement": "...", "themeIds": ["..."], "supporting": ["evidence ids"], "counter": ["evidence ids"]}]`
+[{"statement": "...", "themeIds": ["..."], "supporting": ["evidence ids"], "counter": ["evidence ids"], "reasons": {"evidence id": "why this quote supports or challenges the statement, max 15 words"}}]
+Give a reason for every supporting and counter id. Base each reason only on what the quote actually says.`
 
 export async function synthesizeInsights(settings: Settings, project: Project, signal?: AbortSignal) {
   const ev = project.evidence.filter((e) => e.status !== 'rejected')
@@ -114,7 +115,7 @@ Insights the researcher already decided on (do not repeat these):
 ${kept.map((i) => `- ${i.statement}`).join('\n') || 'none'}
 
 Draft 3 to 6 new insights.`
-  const raw = parseJSON<Array<{ statement: string; themeIds?: string[]; supporting?: string[]; counter?: string[] }>>(
+  const raw = parseJSON<Array<{ statement: string; themeIds?: string[]; supporting?: string[]; counter?: string[]; reasons?: Record<string, string> }>>(
     await complete(settings, INSIGHT_SYSTEM + langRule(), user, signal),
   )
   const validE = new Set(ev.map((e) => e.id))
@@ -125,7 +126,8 @@ Draft 3 to 6 new insights.`
     // An insight with no evidence behind it is dropped, never shown.
     if (!r.statement || !supporting.length) continue
     const counter = [...new Set((r.counter || []).filter((x) => validE.has(x) && !supporting.includes(x)))]
-    fresh.push({ id: uid('i'), statement: r.statement, themeIds: (r.themeIds || []).filter((x) => validT.has(x)), supporting, counter, origin: 'ai', status: 'suggested', isNew: true })
+    const linkNotes = Object.fromEntries(Object.entries(r.reasons || {}).filter(([k, v]) => (supporting.includes(k) || counter.includes(k)) && typeof v === 'string'))
+    fresh.push({ id: uid('i'), statement: r.statement, themeIds: (r.themeIds || []).filter((x) => validT.has(x)), supporting, counter, linkNotes, origin: 'ai', status: 'suggested', isNew: true })
   }
   const replaced = project.insights.filter((i) => i.status === 'suggested').length
   return { insights: [...kept, ...fresh], added: fresh.length, kept: kept.filter((i) => i.status !== 'rejected').length, replaced }

@@ -1,4 +1,4 @@
-import { AlertTriangle, CheckCircle2, Pencil, Scale, Signature } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Pencil, Scale, Search, Signature } from 'lucide-react'
 import { useState } from 'react'
 import { StepGuide } from '../components/Flow'
 import { Button, cx } from '../components/ui'
@@ -15,7 +15,7 @@ function Queue({ title, icon: Icon, tone, items }: { title: string; icon: typeof
       <ul className="divide-y divide-line">
         {items.map((i) => (
           <li key={i.id} className="flex items-start gap-3 px-4 py-3">
-            <p className="quote flex-1 text-[14.5px] leading-snug">{i.statement}{i.needsReview && <span className="mt-1 block font-sans text-xs text-warn">{i.needsReview}</span>}</p>
+            <p className="quote flex-1 text-[14.5px] leading-snug">{i.statement}{i.needsReview && <span className="mt-1 block font-sans text-xs text-warn">{i.needsReview}</span>}{i.investigation?.note && <span className="mt-1 block font-sans text-xs text-warn">{i.investigation.note}</span>}</p>
             <Button size="sm" variant="outline" onClick={() => go({ view: 'workspace', insightId: i.id })}>{t.open}</Button>
           </li>
         ))}
@@ -32,14 +32,15 @@ export function ValidateView() {
   const fmt = new Intl.DateTimeFormat(T.date, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
   const live = p.insights.filter((i) => i.status !== 'rejected')
-  const drafts = live.filter((i) => i.status === 'suggested' && !i.needsReview)
+  const drafts = live.filter((i) => i.status === 'suggested' && !i.needsReview && !i.investigation)
+  const parked = live.filter((i) => i.investigation && !i.needsReview)
   const affected = live.filter((i) => i.needsReview)
   const single = live.filter((i) => i.status !== 'suggested' && !i.needsReview && flags(p, i).single)
   const split = live.filter((i) => i.status !== 'suggested' && !i.needsReview && !flags(p, i).single && flags(p, i).disagreement)
   const evDrafts = p.evidence.filter((e) => e.status === 'suggested').length
   const thDrafts = p.themes.filter((x) => x.status === 'suggested').length
   const decided = live.filter((i) => i.status === 'confirmed' || i.status === 'edited').length
-  const clear = decided > 0 && !drafts.length && !affected.length && !evDrafts && !thDrafts
+  const clear = decided > 0 && !drafts.length && !parked.length && !affected.length && !evDrafts && !thDrafts
 
   const log = p.log.filter((l) => who === 'all' || l.actor === who)
   const open = (target?: LogEntry['target']) => {
@@ -73,6 +74,7 @@ export function ValidateView() {
             </div>
           )}
           <Queue title={t.needsReview} icon={AlertTriangle} tone="text-warn" items={affected} />
+          <Queue title={t.parked} icon={Search} tone="text-warn" items={parked} />
           <Queue title={t.drafts} icon={Pencil} tone="text-graphite" items={drafts} />
           <Queue title={t.single} icon={AlertTriangle} tone="text-warn" items={single} />
           <Queue title={t.disagreement} icon={Scale} tone="text-counter" items={split} />

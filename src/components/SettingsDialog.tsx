@@ -6,7 +6,7 @@ import { Button, Dialog, Field, FieldGroup, inputCls } from './ui'
 
 const DEFAULT_MODEL: Record<Provider, string> = { anthropic: 'claude-sonnet-5-5', openai: 'gpt-5-mini' }
 
-export function SettingsDialog({ onClose }: { onClose: () => void }) {
+export function SettingsDialog({ onClose, onStartTest }: { onClose: () => void; onStartTest: () => void }) {
   const { settings, setSettings, project, renameProject, startEmpty, loadDemo } = useStore()
   const T = useT()
   const t = T.settings
@@ -51,6 +51,12 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
         <ShieldCheck size={16} className="shrink-0 text-ink" />
         {t.privacy}
       </p>
+
+      <h3 className="mt-2 mb-2 text-[13px] font-semibold text-muted">{T.test.section}</h3>
+      <div className="mb-5 flex items-start gap-3 rounded-md border border-line p-3">
+        <p className="flex-1 text-xs leading-relaxed text-muted">{T.test.hint}</p>
+        <Button size="sm" onClick={() => { onClose(); onStartTest() }}>{T.test.start}</Button>
+      </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
         <div className="flex gap-2">

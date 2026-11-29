@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { demoProject, emptyProject } from './demo'
 import { defaultLang, dict, type Dict, type Lang } from './i18n'
+import { testProject } from './testkit'
 import type { Evidence, Insight, LogEntry, Origin, Project, RunSummary, Settings, Source, SourceType, Status, Theme, View } from './types'
 
 export const uid = (p: string) => `${p}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
@@ -59,6 +60,11 @@ interface State {
   flipStance: (insightId: string, evidenceId: string) => void
   unlinkEvidence: (insightId: string, evidenceId: string) => void
   addInsight: (statement: string, themeIds: string[]) => string
+  setInvestigation: (id: string, note?: string) => void
+  startTest: () => void
+  finishTest: () => void
+  trackOpen: (insightId: string) => void
+  trackLocate: (insightId: string) => void
   linkEvidence: (insightId: string, evidenceId: string, stance: 'support' | 'counter') => void
 
   clearNew: () => void
@@ -75,11 +81,15 @@ export const useStore = create<State>()(
       const T = () => dict[get().lang].log
       const log = (actor: Origin, text: string, target?: LogEntry['target']) =>
         patch((p) => ({ log: [{ id: uid('l'), at: Date.now(), actor, text, target }, ...p.log].slice(0, 500) }))
+      const markDecided = (id: string) => {
+        const t = get().project.test
+        if (t && !t.finishedAt && !t.decided[id]) patch((p) => ({ test: { ...p.test!, decided: { ...p.test!.decided, [id]: Date.now() } } }))
+      }
       const q = () => (get().lang === 'zh' ? ['“', '”'] : ['"', '"'])
 
       return {
         lang: defaultLang(),
-        setLang: (lang) => set((s) => ({ lang, project: s.project.isDemo ? demoProject(lang) : s.project, reviewed: s.project.isDemo ? [] : s.reviewed })),
+        setLang: (lang) => set((s) => ({ lang, project: s.project.isDemo ? demoProject(lang) : s.project.test && !Object.keys(s.project.test.opened).length ? testProject(lang) : s.project, reviewed: s.project.isDemo ? [] : s.reviewed })),
         project: demoProject(defaultLang()),
         settings: { provider: 'anthropic', apiKey: '', model: 'claude-sonnet-5-5' },
         nav: { view: 'overview' },
@@ -210,7 +220,8 @@ export const useStore = create<State>()(
         markReviewed: (id) => set((s) => (s.reviewed.includes(id) ? s : { reviewed: [...s.reviewed, id] })),
         setInsightStatus: (id, status, note) => {
           const i = get().project.insights.find((x) => x.id === id)
-          patch((p) => ({ insights: p.insights.map((x) => (x.id === id ? { ...x, status, decisionNote: note ?? x.decisionNote, needsReview: status === 'suggested' ? x.needsReview : undefined } : x)) }))
+          patch((p) => ({ insights: p.insights.map((x) => (x.id === id ? { ...x, status, decisionNote: note ?? x.decisionNote, needsReview: status === 'suggested' ? x.needsReview : undefined, investigation: status === 'suggested' ? x.investigation : undefined } : x)) }))
+          if (status !== 'suggested') markDecided(id)
           if (!i) return
           if (status === 'confirmed') log('researcher', T().confirmedIn(i.supporting.length, i.counter.length), { kind: 'insight', id })
           else if (status === 'rejected') log('researcher', T().rejectedIn(short(i.statement), note), { kind: 'insight', id })
@@ -222,24 +233,32 @@ export const useStore = create<State>()(
               if (x.id !== id) return x
               const prevActor: Origin = x.versions?.length || x.status === 'edited' ? 'researcher' : x.origin
               const versions = [...(x.versions || []), { statement: x.statement, at: Date.now(), actor: prevActor }]
-              return { ...x, statement, status: 'edited', decisionNote: reason || x.decisionNote, versions, needsReview: undefined }
+              return { ...x, statement, status: 'edited', decisionNote: reason || x.decisionNote, versions, needsReview: undefined, investigation: undefined }
             }),
           }))
+          markDecided(id)
           log('researcher', T().rewrote(short(statement), reason), { kind: 'insight', id })
         },
         flipStance: (iid, eid) => {
           patch((p) => ({
             insights: p.insights.map((i) => {
               if (i.id !== iid) return i
+              const linkNotes = { ...i.linkNotes }
+              delete linkNotes[eid]
               return i.supporting.includes(eid)
-                ? { ...i, supporting: i.supporting.filter((x) => x !== eid), counter: [...i.counter, eid] }
-                : { ...i, counter: i.counter.filter((x) => x !== eid), supporting: [...i.supporting, eid] }
+                ? { ...i, linkNotes, supporting: i.supporting.filter((x) => x !== eid), counter: [...i.counter, eid] }
+                : { ...i, linkNotes, counter: i.counter.filter((x) => x !== eid), supporting: [...i.supporting, eid] }
             }),
           }))
           log('researcher', T().flipped, { kind: 'insight', id: iid })
         },
         unlinkEvidence: (iid, eid) => {
-          patch((p) => ({ insights: p.insights.map((i) => (i.id === iid ? { ...i, supporting: i.supporting.filter((x) => x !== eid), counter: i.counter.filter((x) => x !== eid) } : i)) }))
+          patch((p) => ({ insights: p.insights.map((i) => {
+            if (i.id !== iid) return i
+            const linkNotes = { ...i.linkNotes }
+            delete linkNotes[eid]
+            return { ...i, linkNotes, supporting: i.supporting.filter((x) => x !== eid), counter: i.counter.filter((x) => x !== eid) }
+          }) }))
           log('researcher', T().unlinked, { kind: 'insight', id: iid })
         },
 
@@ -262,6 +281,23 @@ export const useStore = create<State>()(
             }),
           }))
           log('researcher', T().linked, { kind: 'insight', id: iid })
+        },
+        setInvestigation: (id, note) => {
+          const i = get().project.insights.find((x) => x.id === id)
+          patch((p) => ({ insights: p.insights.map((x) => (x.id === id ? { ...x, investigation: note === undefined ? undefined : { note, at: Date.now() } } : x)) }))
+          if (!i) return
+          if (note === undefined) log('researcher', T().resumed(short(i.statement)), { kind: 'insight', id })
+          else { log('researcher', T().parked(short(i.statement), note), { kind: 'insight', id }); markDecided(id) }
+        },
+        startTest: () => set((s) => ({ project: testProject(s.lang), reviewed: [], nav: { view: 'workspace' } })),
+        finishTest: () => patch((p) => (p.test ? { test: { ...p.test, finishedAt: Date.now() } } : {})),
+        trackOpen: (id) => {
+          const t = get().project.test
+          if (t && !t.finishedAt && !t.opened[id]) patch((p) => ({ test: { ...p.test!, opened: { ...p.test!.opened, [id]: Date.now() } } }))
+        },
+        trackLocate: (id) => {
+          const t = get().project.test
+          if (t && !t.finishedAt && t.opened[id] && !t.located[id]) patch((p) => ({ test: { ...p.test!, located: { ...p.test!.located, [id]: Date.now() } } }))
         },
         clearNew: () => patch((p) => ({ themes: p.themes.map((t) => (t.isNew ? { ...t, isNew: false } : t)), insights: p.insights.map((i) => (i.isNew ? { ...i, isNew: false } : i)), lastRun: undefined })),
         setLastRun: (lastRun) => patch(() => ({ lastRun })),

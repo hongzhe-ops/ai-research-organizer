@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { cancelRun, useAI } from './ai/useAI'
 import { NewStudyDialog } from './components/NewStudyDialog'
 import { SettingsDialog } from './components/SettingsDialog'
+import { TestBar, TestIntroDialog, TestResultsDialog } from './components/TestMode'
 import { Button, cx } from './components/ui'
 import { STEPS, pendingFor, stepDone, useStore, useT } from './store'
 import { EvidenceView } from './views/EvidenceView'
@@ -39,7 +40,9 @@ function ProgressPanel() {
 }
 
 export default function App() {
-  const { nav, go, project, settings, progress, loadDemo, notice, notify, lang, setLang } = useStore()
+  const { nav, go, project, settings, progress, loadDemo, notice, notify, lang, setLang, startTest } = useStore()
+  const [testIntro, setTestIntro] = useState(false)
+  const [testResults, setTestResults] = useState(false)
   const t = useT()
   const [showSettings, setShowSettings] = useState(false)
   const [showNew, setShowNew] = useState(false)
@@ -106,6 +109,7 @@ export default function App() {
             <div className="truncate text-xs text-muted">{project.question || t.app.noQuestion}</div>
           </div>
           {project.isDemo && <span className="rounded-full bg-warn-soft px-2.5 py-1 text-[11px] font-medium text-warn">{t.app.demoBadge}</span>}
+          <TestBar onShowResults={() => setTestResults(true)} />
           <Button variant="ghost" size="sm" onClick={() => setLang(lang === 'zh' ? 'en' : 'zh')} aria-label={t.app.switchLangLabel} title={t.app.switchLangLabel}>
             <Languages size={14} /> {t.app.switchLang}
           </Button>
@@ -130,7 +134,9 @@ export default function App() {
         </main>
       </div>
 
-      {showSettings && <SettingsDialog onClose={() => setShowSettings(false)} />}
+      {showSettings && <SettingsDialog onClose={() => setShowSettings(false)} onStartTest={() => { startTest(); setTestIntro(true) }} />}
+      {testIntro && <TestIntroDialog onClose={() => setTestIntro(false)} />}
+      {testResults && <TestResultsDialog onClose={() => setTestResults(false)} />}
       {showNew && <NewStudyDialog onClose={() => setShowNew(false)} />}
       <ProgressPanel />
       {notice && !progress && (
