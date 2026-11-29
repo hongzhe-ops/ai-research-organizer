@@ -48,6 +48,10 @@ Every step tells you what to do now, how much is left to review, and what comes 
 
 Three linked columns: sources and participants on the left, the transcript with evidence highlighted in the middle, insights and decisions on the right. Select an insight and its supporting (yellow) and challenging (red) quotes light up in the transcripts, with previous/next navigation across sources. Click any highlight to see which themes and insights use it. Select any passage to add evidence the AI missed.
 
+## Exploring leads while collecting evidence
+
+Step 02 has an optional *Explore leads* panel. Recurring words are counted locally in the browser (no AI) and filter the quotes in one click. Optionally, the AI suggests keywords and early opportunities, each tied to the quotes behind it; an opportunity can be kept as a draft and carried into synthesis.
+
 ## What the AI produces
 
 From the evidence you collect, the AI writes **key points** for each theme, drafts **insights** with supporting and challenging quotes, and suggests **opportunities** ("How might we…") that follow from those insights. Everything arrives as a pencil draft for you to decide on.

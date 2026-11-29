@@ -125,7 +125,7 @@ export default function App() {
           <div className={cx('mx-auto px-6 py-7', nav.view === 'workspace' ? 'max-w-[1480px]' : 'max-w-[1200px]')}>
             {nav.view === 'overview' && <OverviewView />}
             {nav.view === 'sources' && <SourcesView ai={ai} />}
-            {nav.view === 'evidence' && <EvidenceView />}
+            {nav.view === 'evidence' && <EvidenceView ai={ai} />}
             {nav.view === 'themes' && <ThemesView ai={ai} />}
             {nav.view === 'workspace' && <WorkspaceView ai={ai} />}
             {nav.view === 'validate' && <ValidateView />}

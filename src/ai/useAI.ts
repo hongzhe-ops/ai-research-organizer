@@ -1,6 +1,6 @@
 import { getT, useStore } from '../store'
 import { LLMError } from './llm'
-import { clusterThemes, extractEvidence, synthesizeInsights } from './pipeline'
+import { clusterThemes, extractEvidence, findClues, synthesizeInsights } from './pipeline'
 
 /*
  * Every AI action runs as a list of stages with visible progress.
@@ -104,6 +104,17 @@ export function useAI(onNeedKey: () => void) {
     if (needKey(onNeedKey)) return
     runStages(() => [insightStage()], getT().workspace.draftDone, insights)
   }
+  const clues = () => {
+    if (needKey(onNeedKey)) return
+    runStages(() => [{
+      label: getT().explore.running,
+      run: async (signal) => {
+        const c = await findClues(st().settings, st().project, signal)
+        st().setClues(c)
+        st().log('ai', getT().log.clues(c.keywords.length, c.opportunities.length))
+      },
+    }], getT().explore.done, clues)
+  }
   /** Full pass: read new sources, then re-group, then draft insights. */
   const all = () => {
     if (needKey(onNeedKey)) return
@@ -115,5 +126,5 @@ export function useAI(onNeedKey: () => void) {
       return [...fresh.map((s) => extractStage(s.id)), clusterStage(), insightStage()]
     }, getT().ai.allDone, all)
   }
-  return { extract, cluster, insights, all }
+  return { extract, cluster, insights, all, clues }
 }

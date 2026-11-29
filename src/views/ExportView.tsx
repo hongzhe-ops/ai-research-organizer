@@ -73,8 +73,8 @@ export function ExportView() {
   const allTypes = typeSummary(p, p.sources.map((s) => s.id), T)
   const method = t.methodBody(p.sources.length, people, usedQuotes, p.intercepted.length, decisions, allTypes)
   const exportedIds = decided.map((i) => i.id)
-  const opps = p.opportunities.filter((o) => (o.status === 'confirmed' || o.status === 'edited') && o.insightIds.some((id) => exportedIds.includes(id)))
-  const oppFrom = (ids: string[]) => t.oppFrom(ids.map((id) => exportedIds.indexOf(id) + 1).filter((n) => n > 0).join(W.listSep))
+  const opps = p.opportunities.filter((o) => (o.status === 'confirmed' || o.status === 'edited') && (o.insightIds.some((id) => exportedIds.includes(id)) || (!o.insightIds.length && !!o.evidenceIds?.length)))
+  const oppFrom = (ids: string[], o?: { evidenceIds?: string[] }) => (ids.some((id) => exportedIds.includes(id)) ? t.oppFrom(ids.map((id) => exportedIds.indexOf(id) + 1).filter((n) => n > 0).join(W.listSep)) : W.basedOnQuotes(o?.evidenceIds?.length || 0))
   const covText = (ids: string[]) => {
     const c = coverage(p, ids)
     const people = c.totalPeople ? `${W.saidBy} ${W.participants(c.people, c.totalPeople)}${W.partWord ? ` ${W.partWord}` : ''} · ` : ''
@@ -89,7 +89,7 @@ export function ExportView() {
       L.push(`**${t.support}**`, '', ...ev(i.supporting).map((e) => `- “${e.quote}” — ${who(e)}`), '')
       L.push(`**${t.counter}**`, '', ...(i.counter.length ? ev(i.counter).map((e) => `- “${e.quote}” — ${who(e)}`) : [`- ${t.none}`]), '')
     })
-    if (opps.length) L.push(`## ${t.opps}`, '', ...opps.map((o) => `- ${o.statement} *(${oppFrom(o.insightIds)})*`), '')
+    if (opps.length) L.push(`## ${t.opps}`, '', ...opps.map((o) => `- ${o.statement} *(${oppFrom(o.insightIds, o)})*`), '')
     return L.join('\n')
   }
   const download = () => {
@@ -162,7 +162,7 @@ export function ExportView() {
                   {opps.map((o) => (
                     <li key={o.id} className="break-inside-avoid border-l-2 border-ink pl-3">
                       <p className="quote text-[16px] leading-snug">{o.statement}</p>
-                      <p className="mt-1 text-xs text-muted">{oppFrom(o.insightIds)}</p>
+                      <p className="mt-1 text-xs text-muted">{oppFrom(o.insightIds, o)}</p>
                     </li>
                   ))}
                 </ul>

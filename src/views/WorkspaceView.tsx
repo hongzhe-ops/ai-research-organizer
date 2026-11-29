@@ -215,6 +215,7 @@ function OpportunityCard({ o, onPickInsight, compact }: { o: Opportunity; onPick
     <div className={cx('rounded-lg p-3', cardClass(o.status))}>
       <div className="mb-1.5 flex flex-wrap items-center gap-1.5"><StatusChip status={o.status} origin={o.origin} />{o.isNew && <NewBadge />}</div>
       <p className={cx('quote text-[14.5px] leading-snug', o.status === 'rejected' && 'line-through decoration-graphite/60')}>{o.statement}</p>
+      {!compact && !based.length && !!o.evidenceIds?.length && <p className="mt-1.5 text-xs text-muted">{t.basedOnQuotes(o.evidenceIds.length)}</p>}
       {!compact && based.length > 0 && (
         <p className="mt-1.5 text-xs text-muted">{t.basedOn}{T.common.colon}{based.map((i, k) => (
           <button key={i.id} onClick={() => onPickInsight?.(i.id)} className="mr-1 text-left underline decoration-line underline-offset-2 hover:text-ink">{k > 0 && '；'}{i.statement.length > 28 ? `${i.statement.slice(0, 27)}…` : i.statement}</button>

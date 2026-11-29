@@ -1,5 +1,8 @@
-import { BookOpenText, CheckCheck, ShieldX } from 'lucide-react'
-import { useState } from 'react'
+import { BookOpenText, CheckCheck, ChevronDown, Compass, Pencil, Plus, ShieldX, Wand2, X } from 'lucide-react'
+import type { useAI } from '../ai/useAI'
+import { BridgeDialog } from '../components/BridgeDialog'
+import { keywords } from '../lib/keywords'
+import { useMemo, useState } from 'react'
 import { EvidenceCard } from '../components/EvidenceCard'
 import { StepGuide } from '../components/Flow'
 import { ReaderDialog } from '../components/ReaderDialog'
@@ -14,6 +17,97 @@ const FILTERS: Array<{ id: Filter; match: (s: Status) => boolean }> = [
   { id: 'rejected', match: (s) => s === 'rejected' },
   { id: 'all', match: () => true },
 ]
+
+type Filter2 = { label: string; ids: Set<string> } | null
+
+/** Optional leads while collecting evidence: local recurring words, plus AI keywords and early opportunities. */
+function Explore({ ai, onFilter }: { ai: ReturnType<typeof useAI>; onFilter: (f: Filter2) => void }) {
+  const { project: p, lang, settings, progress, addOpportunityFromClue } = useStore()
+  const T = useT()
+  const t = T.explore
+  const [open, setOpen] = useState(false)
+  const [bridge, setBridge] = useState(false)
+  const live = p.evidence.filter((e) => e.status !== 'rejected')
+  const local = useMemo(() => keywords(live, lang), [live, lang])
+  const clues = p.clues
+  const kept = new Set(p.opportunities.map((o) => o.statement))
+  const chip = 'inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[12.5px] hover:border-ink hover:text-ink'
+  return (
+    <section className="mb-5 rounded-xl border border-line bg-white">
+      <button onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center gap-3 px-4 py-3 text-left">
+        <Compass size={17} className="shrink-0 text-ink" />
+        <span className="flex-1">
+          <span className="text-[13px] font-semibold">{t.title}</span> <span className="ml-1 rounded-full bg-graphite-soft px-1.5 py-0.5 text-[10px] text-muted">{t.optional}</span>
+          <span className="block text-xs text-muted">{t.hint}</span>
+        </span>
+        <ChevronDown size={15} className={cx('text-muted transition-transform', open && 'rotate-180')} />
+      </button>
+      {open && (
+        <div className="grid gap-5 border-t border-line p-4 lg:grid-cols-2">
+          <div>
+            <h3 className="text-[13px] font-semibold">{t.local}</h3>
+            <p className="mb-2 text-xs text-muted">{t.localHint}</p>
+            {!local.length ? <p className="text-xs text-muted">{t.localNone}</p> : (
+              <div className="flex flex-wrap gap-1.5">
+                {local.map((k) => (
+                  <button key={k.term} onClick={() => onFilter({ label: k.term, ids: new Set(k.evidenceIds) })} className={cx(chip, 'border-line')}>
+                    {k.term}<span className="text-[11px] text-muted tabular-nums">{k.evidenceIds.length}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <div>
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h3 className="text-[13px] font-semibold">{t.ai}</h3>
+                <p className="mb-2 text-xs text-muted">{t.aiHint}</p>
+              </div>
+              <div className="flex gap-1.5">
+                <Button size="sm" variant="primary" disabled={!!progress || !live.length} onClick={() => (settings.apiKey ? ai.clues() : setBridge(true))}><Wand2 size={13} />{clues ? t.rerun : t.run}</Button>
+                {settings.apiKey && <Button size="sm" variant="ghost" disabled={!live.length} onClick={() => setBridge(true)}>{t.chat}</Button>}
+              </div>
+            </div>
+            {clues && (
+              <div className="space-y-3">
+                <p className="flex items-center gap-1 text-[11px] text-graphite"><Pencil size={10} />{t.aiTag}</p>
+                <div>
+                  <p className="mb-1.5 text-xs font-medium">{t.keywords}</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {clues.keywords.map((k) => (
+                      <button key={k.term} title={k.why} onClick={() => onFilter({ label: k.term, ids: new Set(k.evidenceIds) })} className={cx(chip, 'border-dashed border-graphite/50')}>
+                        {k.term}<span className="text-[11px] text-muted tabular-nums">{k.evidenceIds.length}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <p className="mb-1.5 text-xs font-medium">{t.opps}</p>
+                  <ul className="space-y-1.5">
+                    {clues.opportunities.map((o) => (
+                      <li key={o.statement} className="pencil rounded-lg p-2.5">
+                        <p className="quote text-[14px] leading-snug">{o.statement}</p>
+                        {o.why && <p className="mt-0.5 text-[11.5px] text-graphite">{o.why}</p>}
+                        <div className="mt-1.5 flex items-center gap-2">
+                          <button onClick={() => onFilter({ label: o.statement.slice(0, 18) + '…', ids: new Set(o.evidenceIds) })} className="text-xs text-muted underline decoration-line underline-offset-2 hover:text-ink">{t.quotes(o.evidenceIds.length)}</button>
+                          <span className="ml-auto" />
+                          {kept.has(o.statement)
+                            ? <span className="text-xs text-ink">{t.kept}</span>
+                            : <Button size="sm" variant="outline" onClick={() => addOpportunityFromClue(o.statement, o.evidenceIds)}><Plus size={12} />{t.keep}</Button>}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+      {bridge && <BridgeDialog task="clues" onClose={() => setBridge(false)} />}
+    </section>
+  )
+}
 
 function Intercepted() {
   const p = useStore((s) => s.project)
@@ -47,14 +141,16 @@ function Intercepted() {
   )
 }
 
-export function EvidenceView() {
+export function EvidenceView({ ai }: { ai: ReturnType<typeof useAI> }) {
   const { project: p, confirmAllInSource } = useStore()
   const T = useT()
   const t = T.evidence
   const [reading, setReading] = useState<string | null>(null)
+  const [focus, setFocus] = useState<Filter2>(null)
   const toReview = p.evidence.filter((e) => e.status === 'suggested').length
   const [filter, setFilter] = useState<Filter>(toReview ? 'review' : 'all')
-  const f = FILTERS.find((x) => x.id === filter)!
+  const f0 = FILTERS.find((x) => x.id === filter)!
+  const f = { ...f0, match: (st: Status, id?: string) => f0.match(st) && (!focus || (id ? focus.ids.has(id) : true)) }
 
   return (
     <>
@@ -70,6 +166,13 @@ export function EvidenceView() {
           ))}
         </div>
       )}
+      <Explore ai={ai} onFilter={(f) => { setFocus(f); setFilter('all') }} />
+      {focus && (
+        <div className="mb-4 flex items-center gap-2 rounded-lg bg-ink-soft px-3 py-2 text-[13px] text-ink">
+          <span className="flex-1">{T.explore.filtering(focus.label)}</span>
+          <button onClick={() => setFocus(null)} className="inline-flex items-center gap-1 text-xs underline underline-offset-2"><X size={12} />{T.explore.clear}</button>
+        </div>
+      )}
       <Intercepted />
       <div role="tablist" className="mb-5 flex flex-wrap gap-1.5">
         {FILTERS.map((x) => (
@@ -80,13 +183,13 @@ export function EvidenceView() {
         ))}
       </div>
 
-      {p.evidence.filter((e) => f.match(e.status)).length === 0 ? (
+      {p.evidence.filter((e) => f.match(e.status, e.id)).length === 0 ? (
         <Empty title={filter === 'review' ? t.allDoneT : t.noneT} body={filter === 'review' ? t.allDoneB : t.noneB}
  />
       ) : (
         <div className="space-y-8">
           {p.sources.map((s) => {
-            const list = p.evidence.filter((e) => e.sourceId === s.id && f.match(e.status))
+            const list = p.evidence.filter((e) => e.sourceId === s.id && f.match(e.status, e.id))
             if (!list.length) return null
             const drafts = list.filter((e) => e.status === 'suggested').length
             return (

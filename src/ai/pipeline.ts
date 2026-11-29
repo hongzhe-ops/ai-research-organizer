@@ -1,6 +1,6 @@
 import { locate } from '../lib/text'
 import { getT, uid } from '../store'
-import type { Evidence, Insight, Intercepted, Opportunity, Project, Settings, Source, Theme } from '../types'
+import type { Clues, Evidence, Insight, Intercepted, Opportunity, Project, Settings, Source, Theme } from '../types'
 import { complete, parseJSON } from './llm'
 
 const MAX_SOURCE_CHARS = 40_000
@@ -172,7 +172,8 @@ export function applySynthesis(project: Project, reply: string) {
 
   // Opportunities: each must point at an insight that exists.
   const keptIds = new Set(kept.filter((i) => i.status !== 'rejected').map((i) => i.id))
-  const keptOpps = project.opportunities.filter((o) => o.status !== 'suggested')
+  // Keep decided opportunities and early leads the researcher chose to keep from step 02.
+  const keptOpps = project.opportunities.filter((o) => o.status !== 'suggested' || (!o.insightIds.length && !!o.evidenceIds?.length))
   const freshOpps: Opportunity[] = []
   for (const o of raw.opportunities || []) {
     const ids = [...new Set((o.basedOn || []).map((b) => (typeof b === 'number' ? indexToId.get(b) : keptIds.has(b) ? b : undefined)).filter(Boolean) as string[])]
@@ -191,6 +192,42 @@ export function applySynthesis(project: Project, reply: string) {
 export async function synthesizeInsights(settings: Settings, project: Project, signal?: AbortSignal) {
   const pr = synthesisPrompt(project)
   return applySynthesis(project, await complete(settings, pr.system, pr.user, signal))
+}
+
+/* ---------- Optional leads in step 02: keywords and early opportunities ---------- */
+
+const CLUES_SYSTEM = `You help a researcher explore evidence early, before themes exist.
+Suggest keywords: recurring concepts, tensions or terms worth tracking (max 4 words each), each with the quotes where it appears.
+Suggest early opportunities phrased as "How might we…", each grounded in specific quotes. Prefer ones the researcher might not see at first glance.
+For both, add a one-line reason (max 15 words) based only on what the quotes say.
+Only use evidence ids that are given to you. Reply with JSON only:
+{"keywords": [{"term": "...", "why": "...", "evidenceIds": ["..."]}], "opportunities": [{"statement": "How might we ...", "why": "...", "evidenceIds": ["..."]}]}`
+
+export function cluesPrompt(project: Project): Prompt {
+  const ev = project.evidence.filter((e) => e.status !== 'rejected')
+  const user = `Research question: ${project.question || 'not specified'}
+
+Evidence:
+${ev.map((e) => `- ${e.id}: "${e.quote}"`).join('\n')}
+
+Suggest 6 to 10 keywords and 3 to 5 early opportunities.`
+  return { system: CLUES_SYSTEM + langRule(), user }
+}
+
+export function applyClues(project: Project, reply: string): Clues {
+  const raw = parseJSON<{ keywords?: Array<{ term: string; why?: string; evidenceIds?: string[] }>; opportunities?: Array<{ statement: string; why?: string; evidenceIds?: string[] }> }>(reply)
+  const valid = new Set(project.evidence.filter((e) => e.status !== 'rejected').map((e) => e.id))
+  const keep = (ids?: string[]) => [...new Set((ids || []).filter((x) => valid.has(x)))]
+  return {
+    at: Date.now(),
+    keywords: (raw.keywords || []).map((k) => ({ term: k.term, why: k.why, evidenceIds: keep(k.evidenceIds) })).filter((k) => k.term && k.evidenceIds.length),
+    opportunities: (raw.opportunities || []).map((o) => ({ statement: o.statement, why: o.why, evidenceIds: keep(o.evidenceIds) })).filter((o) => o.statement && o.evidenceIds.length),
+  }
+}
+
+export async function findClues(settings: Settings, project: Project, signal?: AbortSignal) {
+  const pr = cluesPrompt(project)
+  return applyClues(project, await complete(settings, pr.system, pr.user, signal))
 }
 
 /** One block of text to paste into an AI chat, for people without an API key. */

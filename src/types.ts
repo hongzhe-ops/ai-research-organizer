@@ -87,6 +87,8 @@ export interface Opportunity {
   id: string
   statement: string
   insightIds: string[]
+  /** Evidence an early opportunity rests on, before any insight exists. */
+  evidenceIds?: string[]
   origin: Origin
   status: Status
   isNew?: boolean
@@ -125,7 +127,15 @@ export interface Project {
   intercepted: Intercepted[]
   log: LogEntry[]
   lastRun?: RunSummary
+  /** Optional AI leads from step 02: keywords and early opportunities, each tied to quotes. */
+  clues?: Clues
   test?: TestSession
+}
+
+export interface Clues {
+  at: number
+  keywords: Array<{ term: string; why?: string; evidenceIds: string[] }>
+  opportunities: Array<{ statement: string; why?: string; evidenceIds: string[] }>
 }
 
 export type Provider = 'anthropic' | 'openai'

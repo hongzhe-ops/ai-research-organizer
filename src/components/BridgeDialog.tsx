@@ -1,6 +1,6 @@
 import { ClipboardCopy, Download } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { applyCluster, applySynthesis, chatPrompt, clusterPrompt, synthesisPrompt } from '../ai/pipeline'
+import { applyClues, applyCluster, applySynthesis, chatPrompt, cluesPrompt, clusterPrompt, synthesisPrompt } from '../ai/pipeline'
 import { LLMError } from '../ai/llm'
 import { useStore, useT } from '../store'
 import { Button, Dialog, cx, inputCls } from './ui'
@@ -10,11 +10,11 @@ import { Button, Dialog, cx, inputCls } from './ui'
  * they already use and pastes the reply back. The reply goes through the same checks
  * as an API call, so invented ids and quotes are dropped.
  */
-export function BridgeDialog({ task, onClose }: { task: 'themes' | 'synthesis'; onClose: () => void }) {
-  const { project, replaceAI, log, setLastRun, notify } = useStore()
+export function BridgeDialog({ task, onClose }: { task: 'themes' | 'synthesis' | 'clues'; onClose: () => void }) {
+  const { project, replaceAI, log, setLastRun, notify, setClues } = useStore()
   const T = useT()
   const t = T.bridge
-  const prompt = useMemo(() => chatPrompt(task === 'themes' ? clusterPrompt(project) : synthesisPrompt(project)), [task, project])
+  const prompt = useMemo(() => chatPrompt(task === 'themes' ? clusterPrompt(project) : task === 'clues' ? cluesPrompt(project) : synthesisPrompt(project)), [task, project])
   const [reply, setReply] = useState('')
   const [err, setErr] = useState('')
   const [copied, setCopied] = useState(false)
@@ -26,7 +26,11 @@ export function BridgeDialog({ task, onClose }: { task: 'themes' | 'synthesis'; 
     if (!reply.trim()) return setErr(t.errEmpty)
     try {
       const L = T.runLines
-      if (task === 'themes') {
+      if (task === 'clues') {
+        const c = applyClues(project, reply)
+        setClues(c)
+        log('ai', T.log.clues(c.keywords.length, c.opportunities.length))
+      } else if (task === 'themes') {
         const r = applyCluster(project, reply)
         replaceAI({ themes: r.themes })
         log('ai', T.log.clustered(r.added, r.kept))
@@ -45,7 +49,7 @@ export function BridgeDialog({ task, onClose }: { task: 'themes' | 'synthesis'; 
   }
 
   return (
-    <Dialog title={task === 'themes' ? t.titleThemes : t.titleSynth} onClose={onClose} width={720}>
+    <Dialog title={task === 'themes' ? t.titleThemes : task === 'clues' ? t.titleClues : t.titleSynth} onClose={onClose} width={720}>
       <ol className="space-y-5">
         <li>
           <p className="text-[13px] font-semibold"><span className="mr-1.5 text-ink tabular-nums">1</span>{t.step1}</p>

@@ -72,6 +72,8 @@ interface State {
   replaceAI: (patch: Partial<Pick<Project, 'evidence' | 'themes' | 'insights' | 'intercepted' | 'opportunities'>>) => void
   setOpportunityStatus: (id: string, status: Status) => void
   confirmInsights: (ids: string[]) => void
+  setClues: (c?: import('./types').Clues) => void
+  addOpportunityFromClue: (statement: string, evidenceIds: string[]) => void
   confirmOpportunities: (ids: string[]) => void
 }
 
@@ -301,6 +303,12 @@ export const useStore = create<State>()(
         trackLocate: (id) => {
           const t = get().project.test
           if (t && !t.finishedAt && t.opened[id] && !t.located[id]) patch((p) => ({ test: { ...p.test!, located: { ...p.test!.located, [id]: Date.now() } } }))
+        },
+        setClues: (clues) => patch(() => ({ clues })),
+        addOpportunityFromClue: (statement, evidenceIds) => {
+          if (get().project.opportunities.some((o) => o.statement === statement)) return
+          patch((p) => ({ opportunities: [...p.opportunities, { id: uid('o'), statement, insightIds: [], evidenceIds, origin: 'ai', status: 'suggested', isNew: true }] }))
+          log('researcher', T().keptClue(short(statement)))
         },
         confirmInsights: (ids) => {
           if (!ids.length) return
