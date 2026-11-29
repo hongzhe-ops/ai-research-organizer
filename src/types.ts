@@ -38,6 +38,8 @@ export interface Theme {
   /** Locked themes are never changed by AI re-clustering. */
   locked: boolean
   isNew?: boolean
+  /** AI's short summary of what the quotes in this theme say together. */
+  summary?: string
 }
 
 export interface InsightVersion {
@@ -80,6 +82,16 @@ export interface TestSession {
   decided: Record<string, number>
 }
 
+/** A design opportunity ("How might we…") that follows from one or more insights. */
+export interface Opportunity {
+  id: string
+  statement: string
+  insightIds: string[]
+  origin: Origin
+  status: Status
+  isNew?: boolean
+}
+
 /** A quote the AI proposed that did not appear in the source, so it was blocked. */
 export interface Intercepted {
   id: string
@@ -109,6 +121,7 @@ export interface Project {
   evidence: Evidence[]
   themes: Theme[]
   insights: Insight[]
+  opportunities: Opportunity[]
   intercepted: Intercepted[]
   log: LogEntry[]
   lastRun?: RunSummary

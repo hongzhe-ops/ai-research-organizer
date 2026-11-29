@@ -3,12 +3,13 @@ import { SourceReader } from '../components/SourceReader'
 import { useEffect, useMemo, useState } from 'react'
 import { evidenceSufficiency } from '../ai/pipeline'
 import type { useAI } from '../ai/useAI'
+import { BridgeDialog } from '../components/BridgeDialog'
 import { EvidenceCard } from '../components/EvidenceCard'
 import { NewBadge, RunBanner, StepGuide } from '../components/Flow'
 import { Button, Dialog, Field, FieldGroup, SourceIcon, StatusChip, cardClass, cx, inputCls } from '../components/ui'
 import { locate } from '../lib/text'
-import { coverage, flags, sourceLabel, sourceMeta, typeSummary, usage, useStore, useT } from '../store'
-import type { Evidence, Insight, Project } from '../types'
+import { coverage, flags, locator, sourceLabel, sourceMeta, typeSummary, usage, useStore, useT } from '../store'
+import type { Evidence, Insight, Opportunity, Project } from '../types'
 
 /* ---------- helpers ---------- */
 
@@ -120,13 +121,14 @@ function InvestigateDialog({ insight, onClose }: { insight: Insight; onClose: ()
   )
 }
 
-function NeedAIDialog({ onConnect, onManual, onClose }: { onConnect: () => void; onManual: () => void; onClose: () => void }) {
+function NeedAIDialog({ onConnect, onManual, onChat, onClose }: { onConnect: () => void; onManual: () => void; onChat: () => void; onClose: () => void }) {
   const t = useT().workspace
   return (
     <Dialog title={t.needAiT} onClose={onClose} width={480}>
       <p className="text-[13px] leading-relaxed text-muted">{t.needAiB}</p>
       <div className="mt-5 flex justify-end gap-2">
-        <Button onClick={() => { onClose(); onManual() }}><PenLine size={14} />{t.manual}</Button>
+        <Button variant="ghost" onClick={() => { onClose(); onManual() }}><PenLine size={14} />{t.manual}</Button>
+        <Button onClick={() => { onClose(); onChat() }}>{t.chat}</Button>
         <Button variant="primary" onClick={() => { onClose(); onConnect() }}>{t.connect}</Button>
       </div>
     </Dialog>
@@ -134,35 +136,94 @@ function NeedAIDialog({ onConnect, onManual, onClose }: { onConnect: () => void;
 }
 
 function ManualInsightDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (id: string) => void }) {
-  const { project: p, addInsight } = useStore()
+  const { project: p, addInsight, linkEvidence } = useStore()
   const T = useT()
   const t = T.workspace
   const [text, setText] = useState('')
-  const [themes, setThemes] = useState<string[]>([])
+  const [picked, setPicked] = useState<Record<string, 'support' | 'counter'>>({})
   const [err, setErr] = useState('')
-  const live = p.themes.filter((x) => x.status !== 'rejected')
+  const ok = p.evidence.filter((e) => e.status === 'confirmed' || e.status === 'edited')
+  const themes = p.themes.filter((x) => x.status !== 'rejected' && x.evidenceIds.some((id) => ok.some((e) => e.id === id)))
+  const inTheme = new Set(themes.flatMap((x) => x.evidenceIds))
+  const groups: Array<{ key: string; name: string; items: Evidence[] }> = [
+    ...themes.map((x) => ({ key: x.id, name: x.name, items: ok.filter((e) => x.evidenceIds.includes(e.id)) })),
+    { key: 'none', name: T.themes.unsorted, items: ok.filter((e) => !inTheme.has(e.id)) },
+  ].filter((g) => g.items.length)
+  const cycle = (id: string) => {
+    setErr('')
+    setPicked((v) => {
+      const n = { ...v }
+      if (!n[id]) n[id] = 'support'
+      else if (n[id] === 'support') n[id] = 'counter'
+      else delete n[id]
+      return n
+    })
+  }
   const save = () => {
     if (!text.trim()) return setErr(t.errEmpty)
-    const id = addInsight(text.trim(), themes)
+    if (!Object.values(picked).includes('support')) return setErr(t.errNoSupport)
+    const themeIds = themes.filter((x) => x.evidenceIds.some((id) => picked[id])).map((x) => x.id)
+    const id = addInsight(text.trim(), themeIds, Object.keys(picked).filter((k) => picked[k] === 'support'))
+    Object.entries(picked).forEach(([eid, st]) => { if (st === 'counter') linkEvidence(id, eid, 'counter') })
     onClose()
     onCreated(id)
   }
   return (
-    <Dialog title={t.manualT} onClose={onClose}>
+    <Dialog title={t.manualT} onClose={onClose} width={680}>
+      <p className="mb-3 rounded-md bg-ink-soft px-3 py-2 text-xs leading-relaxed text-ink">{t.manualTip}</p>
       <Field label={t.field}><textarea autoFocus className={cx(inputCls, 'quote')} rows={3} value={text} onChange={(e) => { setText(e.target.value); setErr('') }} /></Field>
-      {live.length > 0 && (
-        <FieldGroup label={t.manualThemes} hint={t.manualHint}>
-          <div className="flex flex-wrap gap-1.5">
-            {live.map((x) => (
-              <button key={x.id} type="button" aria-pressed={themes.includes(x.id)} onClick={() => setThemes((v) => (v.includes(x.id) ? v.filter((y) => y !== x.id) : [...v, x.id]))}
-                className={cx('rounded-full border px-3 py-1 text-[13px]', themes.includes(x.id) ? 'border-ink bg-ink-soft text-ink' : 'border-line')}>{x.name}</button>
+      <FieldGroup label={t.manualEvidence} hint={ok.length ? t.manualEvidenceHint : undefined}>
+        {!ok.length ? <p className="text-[13px] text-counter">{t.noEvidenceYet}</p> : (
+          <div className="max-h-[300px] space-y-3 overflow-y-auto rounded-lg border border-line p-3">
+            {groups.map((g) => (
+              <div key={g.key}>
+                <p className="mb-1.5 text-xs font-semibold text-muted">{g.name}</p>
+                <div className="space-y-1.5">
+                  {g.items.map((e) => {
+                    const st = picked[e.id]
+                    const src = p.sources.find((x) => x.id === e.sourceId)
+                    return (
+                      <button key={e.id} type="button" onClick={() => cycle(e.id)} aria-pressed={!!st}
+                        className={cx('flex w-full items-start gap-2 rounded-md border p-2 text-left text-[13px]', st === 'support' ? 'border-ink bg-ink-soft' : st === 'counter' ? 'border-counter bg-counter-soft' : 'border-line hover:border-[#C9CED8]')}>
+                        <span className={cx('mt-0.5 shrink-0 rounded px-1.5 text-[10px] font-semibold', st === 'support' ? 'bg-ink text-white' : st === 'counter' ? 'bg-counter text-white' : 'border border-line text-muted')}>
+                          {st === 'support' ? t.pickedSup : st === 'counter' ? t.pickedCon : '+'}
+                        </span>
+                        <span className="flex-1"><span className="quote">“{e.quote}”</span><span className="block text-[11px] text-muted">{sourceLabel(src)}</span></span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
             ))}
           </div>
-        </FieldGroup>
-      )}
+        )}
+      </FieldGroup>
       {err && <p role="alert" className="mb-3 text-[13px] text-counter">{err}</p>}
-      <div className="flex justify-end gap-2"><Button onClick={onClose}>{T.common.cancel}</Button><Button variant="primary" onClick={save}>{t.manualSave}</Button></div>
+      <div className="flex justify-end gap-2"><Button onClick={onClose}>{T.common.cancel}</Button><Button variant="primary" disabled={!ok.length} onClick={save}>{t.manualSave}</Button></div>
     </Dialog>
+  )
+}
+
+function OpportunityCard({ o, onPickInsight, compact }: { o: Opportunity; onPickInsight?: (id: string) => void; compact?: boolean }) {
+  const { project: p, setOpportunityStatus } = useStore()
+  const T = useT()
+  const t = T.workspace
+  const based = o.insightIds.map((id) => p.insights.find((i) => i.id === id)).filter(Boolean) as Insight[]
+  return (
+    <div className={cx('rounded-lg p-3', cardClass(o.status))}>
+      <div className="mb-1.5 flex flex-wrap items-center gap-1.5"><StatusChip status={o.status} origin={o.origin} />{o.isNew && <NewBadge />}</div>
+      <p className={cx('quote text-[14.5px] leading-snug', o.status === 'rejected' && 'line-through decoration-graphite/60')}>{o.statement}</p>
+      {!compact && based.length > 0 && (
+        <p className="mt-1.5 text-xs text-muted">{t.basedOn}{T.common.colon}{based.map((i, k) => (
+          <button key={i.id} onClick={() => onPickInsight?.(i.id)} className="mr-1 text-left underline decoration-line underline-offset-2 hover:text-ink">{k > 0 && '；'}{i.statement.length > 28 ? `${i.statement.slice(0, 27)}…` : i.statement}</button>
+        ))}</p>
+      )}
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        {o.status === 'suggested' && <Button size="sm" variant="primary" onClick={() => setOpportunityStatus(o.id, 'confirmed')}><Check size={12} />{T.common.confirm}</Button>}
+        {o.status !== 'rejected' && <Button size="sm" variant="ghost" onClick={() => setOpportunityStatus(o.id, 'rejected')}><X size={12} />{T.common.reject}</Button>}
+        {o.status !== 'suggested' && <Button size="sm" variant="ghost" onClick={() => setOpportunityStatus(o.id, 'suggested')}><RotateCcw size={12} />{T.common.reopen}</Button>}
+      </div>
+    </div>
   )
 }
 
@@ -219,7 +280,7 @@ function EvidenceGroup({ insight, ids, stance, onLocate }: { insight: Insight; i
             <div key={e.id}>
               <button onClick={() => onLocate(e)} className={cx('w-full rounded-lg p-2.5 text-left transition-shadow hover:shadow-[0_0_0_1.5px_var(--color-ink)]', stance === 'counter' ? 'border border-counter/25 border-l-[3px] border-l-counter bg-counter-soft/50' : cardClass(e.status))}>
                 <span className="quote block text-[13.5px] leading-snug">“{e.quote}”</span>
-                <span className="mt-1 block text-[11px] text-muted">{sourceLabel(src)}</span>
+                <span className="mt-1 block text-[11px] text-muted">{sourceLabel(src)}{locator(src, e.quote, T) && ` · ${locator(src, e.quote, T)}`}</span>
               </button>
               {insight.linkNotes?.[e.id] && (
                 <p title={t.aiLinkHint} className="mt-1 flex gap-1.5 rounded border border-dashed border-graphite/40 bg-white px-2 py-1 text-[11.5px] leading-snug text-graphite">
@@ -257,18 +318,26 @@ function InsightDetail({ i, onLocate }: { i: Insight; onLocate: (e: Evidence) =>
         </div>
       )}
       <CoverageLine i={i} />
-      {i.themeIds.length > 0 && <p className="mt-1.5 flex items-start gap-1.5 text-xs text-muted"><Layers size={12} className="mt-0.5 shrink-0" />{i.themeIds.map((x) => p.themes.find((y) => y.id === x)?.name).filter(Boolean).join('；')}</p>}
+      {i.themeIds.length > 0 && (
+        <ul className="mt-2 space-y-1">
+          {i.themeIds.map((x) => p.themes.find((y) => y.id === x)).filter(Boolean).map((th) => (
+            <li key={th!.id} className="flex items-start gap-1.5 text-xs text-muted"><Layers size={12} className="mt-0.5 shrink-0" /><span><span className="font-medium text-text">{th!.name}</span>{th!.summary && <span>{T.common.colon}{th!.summary}</span>}</span></li>
+          ))}
+        </ul>
+      )}
       {i.decisionNote && <p className="mt-2 text-xs text-ink">{t.decisionNote}{T.common.colon}{i.decisionNote}</p>}
 
       <div className="mt-3 flex flex-wrap gap-1.5">
-        {i.status === 'suggested' && <Button size="sm" variant="primary" onClick={() => setInsightStatus(i.id, 'confirmed')}><Check size={13} />{t.confirm}</Button>}
-        {i.status !== 'suggested' && i.needsReview && <Button size="sm" variant="primary" onClick={() => setInsightStatus(i.id, i.status)}><Check size={13} />{t.confirm}</Button>}
+        {i.status === 'suggested' && <Button size="sm" variant="primary" disabled={!i.supporting.length} title={!i.supporting.length ? t.needSupport : undefined} onClick={() => setInsightStatus(i.id, 'confirmed')}><Check size={13} />{t.confirm}</Button>}
+        {i.status !== 'suggested' && i.needsReview && <Button size="sm" variant="primary" disabled={!i.supporting.length} onClick={() => setInsightStatus(i.id, i.status)}><Check size={13} />{t.confirm}</Button>}
         {i.status !== 'rejected' && <Button size="sm" onClick={() => setDialog('rewrite')}><PenLine size={13} />{t.rewrite}</Button>}
         {i.status === 'suggested' && !i.investigation && <Button size="sm" variant="ghost" onClick={() => setDialog('investigate')}><Search size={13} />{t.investigate}</Button>}
         {i.status !== 'rejected' && <Button size="sm" variant="danger" onClick={() => setDialog('reject')}><X size={13} />{T.common.reject}</Button>}
         {i.status !== 'suggested' && <Button size="sm" variant="ghost" onClick={() => setInsightStatus(i.id, 'suggested')}><RotateCcw size={13} />{t.reopen}</Button>}
       </div>
-      {i.status === 'suggested' && <p className="mt-2 flex items-center gap-1.5 text-[11px] text-muted"><Eye size={12} />{t.canConfirm}</p>}
+      {i.status !== 'rejected' && !i.supporting.length
+        ? <p className="mt-2 flex gap-1.5 rounded-md bg-counter-soft p-2 text-[11.5px] text-counter"><AlertTriangle size={13} className="mt-px shrink-0" />{t.needSupport}</p>
+        : i.status === 'suggested' && <p className="mt-2 flex items-center gap-1.5 text-[11px] text-muted"><Eye size={12} />{t.canConfirm}</p>}
 
       {!!i.versions?.length && (
         <div className="mt-3">
@@ -288,6 +357,12 @@ function InsightDetail({ i, onLocate }: { i: Insight; onLocate: (e: Evidence) =>
         </div>
       )}
 
+      {p.opportunities.some((o) => o.insightIds.includes(i.id)) && (
+        <div className="mt-4">
+          <h4 className="mb-2 text-xs font-semibold">{t.fromInsight}</h4>
+          <div className="space-y-2">{p.opportunities.filter((o) => o.insightIds.includes(i.id)).map((o) => <OpportunityCard key={o.id} o={o} compact />)}</div>
+        </div>
+      )}
       <div className="mt-4 space-y-4">
         <EvidenceGroup insight={i} ids={i.supporting} stance="support" onLocate={onLocate} />
         <EvidenceGroup insight={i} ids={i.counter} stance="counter" onLocate={onLocate} />
@@ -343,6 +418,7 @@ export function WorkspaceView({ ai }: { ai: ReturnType<typeof useAI> }) {
   const [insufficient, setInsufficient] = useState<{ q: number; people: number } | null>(null)
   const [needAI, setNeedAI] = useState(false)
   const [manual, setManual] = useState(false)
+  const [bridge, setBridge] = useState(false)
 
   const insight = p.insights.find((i) => i.id === nav.insightId)
   const source = p.sources.find((s) => s.id === nav.sourceId) || p.sources[0]
@@ -502,12 +578,20 @@ export function WorkspaceView({ ai }: { ai: ReturnType<typeof useAI> }) {
                     </li>
                   )
                 })}
+                {p.opportunities.length > 0 && (
+                  <li className="border-t-4 border-paper px-4 py-3">
+                    <h3 className="text-[13px] font-semibold">{t.opps} <span className="font-normal text-muted">{p.opportunities.length}</span></h3>
+                    <p className="mb-2 text-[11px] text-muted">{t.oppsHint}</p>
+                    <div className="space-y-2">{p.opportunities.map((o) => <OpportunityCard key={o.id} o={o} onPickInsight={pickInsight} />)}</div>
+                  </li>
+                )}
               </ul>
             </>
           )}
         </aside>
       </div>
-      {needAI && <NeedAIDialog onClose={() => setNeedAI(false)} onManual={() => setManual(true)} onConnect={() => ai.insights()} />}
+      {needAI && <NeedAIDialog onClose={() => setNeedAI(false)} onManual={() => setManual(true)} onChat={() => setBridge(true)} onConnect={() => ai.insights()} />}
+      {bridge && <BridgeDialog task="synthesis" onClose={() => setBridge(false)} />}
       {manual && <ManualInsightDialog onClose={() => setManual(false)} onCreated={(id) => pickInsight(id)} />}
       {insufficient && <InsufficientDialog q={insufficient.q} people={insufficient.people} onAnyway={ai.insights} onClose={() => setInsufficient(null)} />}
     </>

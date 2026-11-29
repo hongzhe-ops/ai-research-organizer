@@ -1,6 +1,6 @@
-import { evZh, extraEvZh, insightsZh, interceptedZh, logZh, metaZh, sourcesZh, themesZh } from './demo-zh.ts'
+import { evZh, extraEvZh, insightsZh, interceptedZh, logZh, metaZh, opportunitiesZh, sourcesZh, themesZh } from './demo-zh.ts'
 import type { Lang } from './i18n'
-import type { Evidence, Insight, Intercepted, LogEntry, Project, Source, Theme } from './types'
+import type { Evidence, Insight, Intercepted, LogEntry, Opportunity, Project, Source, Theme } from './types'
 
 /*
  * A fictional study used as the demo project. All participants and posts are invented.
@@ -169,6 +169,23 @@ const LINK_NOTES: Record<string, Record<string, string>> = {
 }
 insights.forEach((i) => { if (LINK_NOTES[i.id]) i.linkNotes = LINK_NOTES[i.id] })
 
+
+const THEME_SUMMARY: Record<string, string> = {
+  t1: 'Feedback arrives by email, chat, voice notes and screenshots, and designers spend time collecting it before any design work starts.',
+  t2: 'When stakeholders disagree, designers are left to decide whose feedback wins, which they feel is outside their role.',
+  t3: 'Designers keep their own proof of approvals to protect themselves if a dispute comes up.',
+  t4: 'Clients avoid tools that need an account and fall back on what they already use.',
+  t5: 'Agreeing early on where and how feedback is given prevents most of the chaos.',
+  t6: 'Getting a clear answer takes longer than making the design changes.',
+}
+themes.forEach((t) => { t.summary = THEME_SUMMARY[t.id] })
+
+const opportunities: Opportunity[] = [
+  { id: 'o1', statement: 'How might we let clients give feedback wherever they already are, while designers still see it all in one place?', insightIds: ['i1'], origin: 'ai', status: 'confirmed' },
+  { id: 'o2', statement: 'How might we show stakeholder conflicts to the client, instead of leaving the designer to settle them?', insightIds: ['i2'], origin: 'ai', status: 'suggested' },
+  { id: 'o3', statement: 'How might we record who approved what without extra effort from the designer?', insightIds: ['i3'], origin: 'ai', status: 'suggested' },
+]
+
 const intercepted: Intercepted[] = [
   { id: 'x1', sourceId: 's1', quote: 'Clients never read my emails, so I stopped sending them.', at: T0 + DAY + 3_600_000 },
   { id: 'x2', sourceId: 's4', quote: 'Calls are the only way clients take feedback seriously.', at: T0 + DAY + 3_600_000 },
@@ -189,7 +206,7 @@ const log: LogEntry[] = [
 function zhProject(): Project {
   const evidence: Evidence[] = evZh.map(([id, sourceId, quote, status, rationale, note]) => ({ id, sourceId, quote, status, rationale, note, origin: 'ai' }))
   evidence.push({ id: 'e25', sourceId: 's3', quote: extraEvZh.quote, status: 'confirmed', origin: 'researcher', note: extraEvZh.note })
-  return { ...metaZh, isDemo: true, sources: sourcesZh, evidence, themes: themesZh, insights: insightsZh, intercepted: interceptedZh, log: [...logZh].reverse() }
+  return { ...metaZh, isDemo: true, sources: sourcesZh, evidence, themes: themesZh, insights: insightsZh, opportunities: opportunitiesZh, intercepted: interceptedZh, log: [...logZh].reverse() }
 }
 
 export function demoProject(lang: Lang = 'en'): Project {
@@ -198,10 +215,10 @@ export function demoProject(lang: Lang = 'en'): Project {
     name: 'Freelance designers and client feedback',
     question: 'How do freelance designers collect, interpret and act on client feedback?',
     isDemo: true,
-    sources, evidence, themes, insights, intercepted, log: [...log].reverse(),
+    sources, evidence, themes, insights, opportunities, intercepted, log: [...log].reverse(),
   })
 }
 
 export function emptyProject(lang: Lang = 'en'): Project {
-  return { name: lang === 'zh' ? '未命名研究' : 'Untitled study', question: '', isDemo: false, sources: [], evidence: [], themes: [], insights: [], intercepted: [], log: [] }
+  return { name: lang === 'zh' ? '未命名研究' : 'Untitled study', question: '', isDemo: false, sources: [], evidence: [], themes: [], insights: [], opportunities: [], intercepted: [], log: [] }
 }

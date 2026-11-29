@@ -1,6 +1,6 @@
-import { ArrowRight, CheckCircle2, Pencil, Sparkle, X } from 'lucide-react'
+import { ArrowRight, CheckCircle2, CircleDashed, Pencil, Sparkle, X } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { STEPS, pendingFor, useStore, useT, type Step } from '../store'
+import { STEPS, pendingFor, stepDone, stepEmpty, useStore, useT, type Step } from '../store'
 import { Button } from './ui'
 
 /** Header for each step: where you are, what to do now, what is left, and what comes next. */
@@ -22,9 +22,11 @@ export function StepGuide({ step, actions }: { step: Step; actions?: ReactNode }
       </div>
       {(next || (step !== 'sources' && step !== 'export')) && <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-line bg-white px-4 py-2.5 text-[13px]">
         {step !== 'sources' && step !== 'export' && (
-          pending > 0
-            ? <span className="inline-flex items-center gap-1.5 text-graphite"><Pencil size={13} />{t.guide.toReview(pending)}</span>
-            : <span className="inline-flex items-center gap-1.5 text-ink"><CheckCircle2 size={14} />{t.guide.done}</span>
+          stepEmpty(project, step)
+            ? <span className="inline-flex items-center gap-1.5 text-muted"><CircleDashed size={13} />{t.guide.empty}</span>
+            : pending > 0
+              ? <span className="inline-flex items-center gap-1.5 text-graphite"><Pencil size={13} />{t.guide.toReview(pending)}</span>
+              : stepDone(project, step) && <span className="inline-flex items-center gap-1.5 text-ink"><CheckCircle2 size={14} />{t.guide.done}</span>
         )}
         {next && (
           <button onClick={() => go({ view: next })} className="ml-auto inline-flex items-center gap-1.5 font-medium text-ink hover:underline">

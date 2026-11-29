@@ -47,6 +47,16 @@ Every step tells you what to do now, how much is left to review, and what comes 
 
 Three linked columns: sources and participants on the left, the transcript with evidence highlighted in the middle, insights and decisions on the right. Select an insight and its supporting (yellow) and challenging (red) quotes light up in the transcripts, with previous/next navigation across sources. Click any highlight to see which themes and insights use it. Select any passage to add evidence the AI missed.
 
+## What the AI produces
+
+From the evidence you collect, the AI writes **key points** for each theme, drafts **insights** with supporting and challenging quotes, and suggests **opportunities** ("How might we…") that follow from those insights. Everything arrives as a pencil draft for you to decide on.
+
+No API key? Copy the generated prompt into an AI chat you already use (such as Claude), paste the reply back, and it goes through the same checks: invented quotes and ids are dropped.
+
+## Evidence-chain integrity
+
+A step only shows as done when it has real output. An insight cannot be confirmed or exported without at least one supporting quote, and step 05 is an insight checklist that flags anything missing evidence, resting on one participant, or showing disagreement.
+
 ## Making AI judgements checkable
 
 Every supporting or challenging quote carries the AI's one-line reason for linking it, marked as an AI judgement to check against the source. Change the link and the AI reason is removed, so what remains is always the researcher's call.

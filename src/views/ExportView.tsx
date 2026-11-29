@@ -3,13 +3,14 @@ import { useMemo, useState } from 'react'
 import { StepGuide } from '../components/Flow'
 import { Button, Empty, cx } from '../components/ui'
 import { locate } from '../lib/text'
-import { coverage, sourceLabel, typeSummary, useStore, useT } from '../store'
+import { coverage, locator, sourceLabel, typeSummary, useStore, useT } from '../store'
 import type { Evidence } from '../types'
 
 /** A quote that opens its surrounding passage in place, with the quote highlighted. */
 function QuoteInContext({ e, stance, insightId }: { e: Evidence; stance: 'support' | 'counter'; insightId: string }) {
   const { project: p, go } = useStore()
-  const t = useT().exporter
+  const TT = useT()
+  const t = TT.exporter
   const [open, setOpen] = useState(false)
   const src = p.sources.find((x) => x.id === e.sourceId)
   const ctx = useMemo(() => {
@@ -33,7 +34,7 @@ function QuoteInContext({ e, stance, insightId }: { e: Evidence; stance: 'suppor
         className={cx('flex w-full items-start gap-2 border-l-2 pl-2.5 text-left text-[13px] leading-snug', tone, stance === 'support' ? 'hover:bg-ink-soft/50' : 'hover:bg-counter-soft/50')}>
         <span className="flex-1">
           <span className="quote">“{e.quote}”</span>
-          <span className="block text-[11px] text-muted">{sourceLabel(src)}</span>
+          <span className="block text-[11px] text-muted">{sourceLabel(src)}{locator(src, e.quote, TT) && ` · ${locator(src, e.quote, TT)}`}</span>
         </span>
         <ChevronDown size={14} className={cx('mt-0.5 shrink-0 text-muted transition-transform print:hidden', open && 'rotate-180')} />
       </button>
@@ -57,7 +58,9 @@ export function ExportView() {
   const T = useT()
   const t = T.exporter
   const W = T.workspace
-  const decided = p.insights.filter((i) => i.status === 'confirmed' || i.status === 'edited')
+  const allDecided = p.insights.filter((i) => i.status === 'confirmed' || i.status === 'edited')
+  const decided = allDecided.filter((i) => i.supporting.length > 0)
+  const unsupported = allDecided.length - decided.length
   const undecided = p.insights.filter((i) => i.status === 'suggested').length
   const ev = (ids: string[]) => ids.map((id) => p.evidence.find((e) => e.id === id)).filter(Boolean) as Evidence[]
   const who = (e: Evidence) => sourceLabel(p.sources.find((x) => x.id === e.sourceId))
@@ -69,6 +72,9 @@ export function ExportView() {
   const today = new Intl.DateTimeFormat(T.date, { dateStyle: 'long' }).format(new Date())
   const allTypes = typeSummary(p, p.sources.map((s) => s.id), T)
   const method = t.methodBody(p.sources.length, people, usedQuotes, p.intercepted.length, decisions, allTypes)
+  const exportedIds = decided.map((i) => i.id)
+  const opps = p.opportunities.filter((o) => (o.status === 'confirmed' || o.status === 'edited') && o.insightIds.some((id) => exportedIds.includes(id)))
+  const oppFrom = (ids: string[]) => t.oppFrom(ids.map((id) => exportedIds.indexOf(id) + 1).filter((n) => n > 0).join(W.listSep))
   const covText = (ids: string[]) => {
     const c = coverage(p, ids)
     const people = c.totalPeople ? `${W.saidBy} ${W.participants(c.people, c.totalPeople)}${W.partWord ? ` ${W.partWord}` : ''} · ` : ''
@@ -83,6 +89,7 @@ export function ExportView() {
       L.push(`**${t.support}**`, '', ...ev(i.supporting).map((e) => `- “${e.quote}” — ${who(e)}`), '')
       L.push(`**${t.counter}**`, '', ...(i.counter.length ? ev(i.counter).map((e) => `- “${e.quote}” — ${who(e)}`) : [`- ${t.none}`]), '')
     })
+    if (opps.length) L.push(`## ${t.opps}`, '', ...opps.map((o) => `- ${o.statement} *(${oppFrom(o.insightIds)})*`), '')
     return L.join('\n')
   }
   const download = () => {
@@ -103,6 +110,11 @@ export function ExportView() {
           <Button onClick={() => window.print()}><Printer size={14} />{t.print}</Button>
           <Button variant="primary" onClick={download}><Download size={14} />{t.md}</Button>
         </> : undefined} />
+        {unsupported > 0 && (
+          <p className="mb-3 rounded-lg border border-counter/30 bg-counter-soft px-4 py-2.5 text-[13px] text-counter">
+            {t.unsupportedB(unsupported)} <button onClick={() => go({ view: 'validate' })} className="underline underline-offset-2">05 {T.steps.validate.label}</button>
+          </p>
+        )}
         {undecided > 0 && decided.length > 0 && (
           <p className="mb-4 rounded-lg border border-dashed border-graphite/50 bg-white px-4 py-2.5 text-[13px] text-muted">
             {t.excluded(undecided)} <button onClick={() => go({ view: 'validate' })} className="text-ink underline underline-offset-2">05 {T.steps.validate.label}</button>
@@ -143,6 +155,19 @@ export function ExportView() {
                 </li>
               ))}
             </ol>
+            {opps.length > 0 && (
+              <>
+                <h2 className="mt-10 border-b border-line pb-2 text-[16px] font-semibold">{t.opps}</h2>
+                <ul className="mt-4 space-y-3">
+                  {opps.map((o) => (
+                    <li key={o.id} className="break-inside-avoid border-l-2 border-ink pl-3">
+                      <p className="quote text-[16px] leading-snug">{o.statement}</p>
+                      <p className="mt-1 text-xs text-muted">{oppFrom(o.insightIds)}</p>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
           </article>
         </>
       )}

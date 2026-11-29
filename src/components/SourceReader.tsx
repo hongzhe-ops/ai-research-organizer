@@ -43,7 +43,7 @@ export function SourceReader({ source, markClass, focusId, onMark, onAdded, clas
   const { project: p, addEvidence } = useStore()
   const t = useT().reader
   const ref = useRef<HTMLDivElement>(null)
-  const [sel, setSel] = useState<{ exact: { start: number; end: number }; sentence: { start: number; end: number }; x: number; y: number } | null>(null)
+  const [sel, setSel] = useState<{ exact: { start: number; end: number }; sentence: { start: number; end: number }; x: number; y: number; below: boolean } | null>(null)
 
   const spans = useMemo(() => {
     const out: Array<{ start: number; end: number; ev: Evidence }> = []
@@ -72,7 +72,9 @@ export function SourceReader({ source, markClass, focusId, onMark, onAdded, clas
     const sentence = sentenceRange(source.content, exact.start, exact.end)
     const r = s.getRangeAt(0).getBoundingClientRect()
     const box = ref.current.getBoundingClientRect()
-    setSel({ exact, sentence, x: r.left - box.left + r.width / 2, y: r.top - box.top + ref.current.scrollTop })
+    const below = r.top - box.top < 56
+    const x = Math.min(Math.max(r.left - box.left + r.width / 2, 150), box.width - 150)
+    setSel({ exact, sentence, x, y: (below ? r.bottom : r.top) - box.top + ref.current.scrollTop, below })
   }
 
   const add = (range: { start: number; end: number }) => {
@@ -105,7 +107,7 @@ export function SourceReader({ source, markClass, focusId, onMark, onAdded, clas
       {parts}
       {sel && (
         <div onMouseDown={(e) => e.preventDefault()} style={{ left: sel.x, top: sel.y }}
-          className="absolute z-10 flex -translate-x-1/2 -translate-y-[calc(100%+8px)] gap-1 rounded-lg bg-ink p-1 font-sans shadow-lg">
+          className={cx('absolute z-10 flex -translate-x-1/2 gap-1 rounded-lg bg-ink p-1 font-sans shadow-lg', sel.below ? 'translate-y-2' : '-translate-y-[calc(100%+8px)]')}>
           <button onClick={() => add(sel.exact)} className="inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-xs font-medium whitespace-nowrap text-white hover:bg-white/15">
             <Plus size={13} /> {t.exact}
           </button>

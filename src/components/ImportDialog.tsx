@@ -22,11 +22,13 @@ export function ImportDialog({ onClose, onImported }: { onClose: () => void; onI
   const [fromPdf, setFromPdf] = useState(false)
   const [error, setError] = useState('')
   const [reading, setReading] = useState(false)
+  const [dupOk, setDupOk] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
 
   const onFile = async (f?: File) => {
     if (!f) return
     setError('')
+    setDupOk(false)
     setReading(true)
     try {
       if (f.name.toLowerCase().endsWith('.pdf')) {
@@ -50,6 +52,9 @@ export function ImportDialog({ onClose, onImported }: { onClose: () => void; onI
     if (!title.trim()) return setError(t.errTitle)
     if (content.trim().length < 10) return setError(t.errText)
     if (url && !/^https?:\/\//.test(url)) return setError(t.errUrl)
+    const norm = (x: string) => x.replace(/\s+/g, '')
+    const dup = !(project.isDemo && target === 'new') && project.sources.find((s) => s.title.trim() === title.trim() || norm(s.content) === norm(content))
+    if (dup && !dupOk) { setDupOk(true); return setError(t.dupB(dup.title)) }
     if (project.isDemo && target === 'new') startEmpty(T.settings.untitled)
     const id = addSource({
       title: title.trim(),
@@ -90,7 +95,7 @@ export function ImportDialog({ onClose, onImported }: { onClose: () => void; onI
       </FieldGroup>
 
       <div className="grid gap-x-4 sm:grid-cols-2">
-        <Field label={t.titleF}><input className={inputCls} value={title} onChange={(e) => { setTitle(e.target.value); setError('') }} placeholder={t.titlePh} /></Field>
+        <Field label={t.titleF}><input className={inputCls} value={title} onChange={(e) => { setTitle(e.target.value); setError(''); setDupOk(false) }} placeholder={t.titlePh} /></Field>
         {PERSON.has(type) && (
           <Field label={T.person[type as 'interview']} hint={t.participantHint}><input className={inputCls} value={participant} onChange={(e) => setParticipant(e.target.value)} placeholder={t.participantPh} /></Field>
         )}
@@ -107,13 +112,13 @@ export function ImportDialog({ onClose, onImported }: { onClose: () => void; onI
       </div>
 
       <Field label={t.text}>
-        <textarea className={cx(inputCls, 'font-serif text-[14px] leading-relaxed')} rows={9} value={content} onChange={(e) => { setContent(e.target.value); setError('') }}
+        <textarea className={cx(inputCls, 'font-serif text-[14px] leading-relaxed')} rows={9} value={content} onChange={(e) => { setContent(e.target.value); setError(''); setDupOk(false) }}
           placeholder={T.textPh[type] || T.textPh.text} />
       </Field>
       {error && <p role="alert" className="mb-3 text-[13px] text-counter">{error}</p>}
       <div className="flex justify-end gap-2">
         <Button onClick={onClose}>{T.common.cancel}</Button>
-        <Button variant="primary" onClick={submit}>{t.submit}</Button>
+        <Button variant="primary" onClick={submit}>{dupOk ? t.dupGo : t.submit}</Button>
       </div>
     </Dialog>
   )

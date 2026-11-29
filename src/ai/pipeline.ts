@@ -1,6 +1,6 @@
 import { locate } from '../lib/text'
 import { getT, uid } from '../store'
-import type { Evidence, Insight, Intercepted, Project, Settings, Source, Theme } from '../types'
+import type { Evidence, Insight, Intercepted, Opportunity, Project, Settings, Source, Theme } from '../types'
 import { complete, parseJSON } from './llm'
 
 const MAX_SOURCE_CHARS = 40_000
@@ -44,12 +44,15 @@ Extract 4 to 12 evidence quotes.`
 
 const CLUSTER_SYSTEM = `You help a qualitative researcher group evidence into themes, like an affinity map.
 A theme names a pattern in plain language (max 9 words) and is supported by at least two quotes where possible.
+Give each new theme a one-sentence reason explaining what the quotes have in common.
 Some themes are fixed by the researcher: never rename, split or remove them, but you may suggest new quotes for them.
-Only use evidence ids that are given to you. A quote may belong to more than one theme.
+Only use evidence ids that are given to you. A quote may belong to more than one theme. Quotes that fit nowhere can stay unsorted.
 Reply with JSON only:
-{"fixed": [{"id": "theme id", "add": ["evidence ids"]}], "new": [{"name": "...", "description": "one sentence", "evidenceIds": ["..."]}]}`
+{"fixed": [{"id": "theme id", "add": ["evidence ids"]}], "new": [{"name": "...", "description": "why these quotes belong together, one sentence", "evidenceIds": ["..."]}]}`
 
-export async function clusterThemes(settings: Settings, project: Project, signal?: AbortSignal) {
+export interface Prompt { system: string; user: string }
+
+export function clusterPrompt(project: Project): Prompt {
   const ev = project.evidence.filter((e) => e.status !== 'rejected')
   const fixed = project.themes.filter((t) => t.locked || t.status === 'confirmed' || t.status === 'edited')
   const user = `Research question: ${project.question || 'not specified'}
@@ -64,12 +67,15 @@ Evidence:
 ${ev.map((e) => `- ${e.id}: "${e.quote}"`).join('\n')}
 
 Propose new themes for the evidence that is not covered by fixed themes.`
-  const raw = parseJSON<{ fixed?: Array<{ id: string; add?: string[] }>; new?: Array<{ name: string; description?: string; evidenceIds?: string[] }> }>(
-    await complete(settings, CLUSTER_SYSTEM + langRule(), user, signal),
-  )
+  return { system: CLUSTER_SYSTEM + langRule(), user }
+}
+
+export function applyCluster(project: Project, reply: string) {
+  const raw = parseJSON<{ fixed?: Array<{ id: string; add?: string[] }>; new?: Array<{ name: string; description?: string; evidenceIds?: string[] }> }>(reply)
+  const ev = project.evidence.filter((e) => e.status !== 'rejected')
+  const fixed = project.themes.filter((t) => t.locked || t.status === 'confirmed' || t.status === 'edited')
   const valid = new Set(ev.map((e) => e.id))
   const keep = (ids?: string[]) => [...new Set((ids || []).filter((x) => valid.has(x)))]
-
   const themes: Theme[] = project.themes
     .filter((t) => fixed.includes(t) || t.status === 'rejected')
     .map((t) => {
@@ -88,17 +94,27 @@ Propose new themes for the evidence that is not covered by fixed themes.`
   return { themes, added, kept: fixed.length, replaced }
 }
 
-/* ---------- 3. Insight synthesis ---------- */
+export async function clusterThemes(settings: Settings, project: Project, signal?: AbortSignal) {
+  const pr = clusterPrompt(project)
+  return applyCluster(project, await complete(settings, pr.system, pr.user, signal))
+}
 
-const INSIGHT_SYSTEM = `You help a qualitative researcher draft insights from themed evidence.
-An insight is a single, specific, falsifiable statement about people (max 25 words), not a restated theme.
-For every insight list the evidence that supports it AND any evidence that challenges, limits or contradicts it.
-Actively look for counter-evidence. Do not overstate: if only one participant or one source says something, say so in the wording.\nEach quote is labelled with its source type. Distinguish first-hand evidence (interviews, observation, surveys, reviews) from secondary evidence (papers, articles), and do not present a single paper's claim as what users do.
+/* ---------- 3. Synthesis: key points, insights and opportunities ---------- */
+
+const SYNTH_SYSTEM = `You help a qualitative researcher synthesise evidence into key points, insights and design opportunities.
+1. Key points: for each theme, summarise in one or two sentences what its quotes say together. Stay close to the evidence.
+2. Insights: an insight explains what the evidence reveals and why it matters (max 30 words). It is not a restated theme or a bare observation.
+   For every insight list the evidence that supports it AND any evidence that challenges, limits or contradicts it. Actively look for counter-evidence.
+   Do not overstate: if only one participant or one source says something, say so in the wording.
+   Each quote is labelled with its source type. Distinguish first-hand evidence (interviews, observation, surveys, reviews) from secondary evidence (papers, articles), and do not present a single paper's claim as what users do.
+   Give a reason for every supporting and counter id, based only on what the quote actually says.
+3. Opportunities: phrase each as "How might we…" and base it on one or more insights, referenced by their position in your insights list (0, 1, 2…) or by an existing insight id.
 Only use ids that are given to you. Reply with JSON only:
-[{"statement": "...", "themeIds": ["..."], "supporting": ["evidence ids"], "counter": ["evidence ids"], "reasons": {"evidence id": "why this quote supports or challenges the statement, max 15 words"}}]
-Give a reason for every supporting and counter id. Base each reason only on what the quote actually says.`
+{"themes": [{"id": "theme id", "summary": "..."}],
+ "insights": [{"statement": "...", "themeIds": ["..."], "supporting": ["evidence ids"], "counter": ["evidence ids"], "reasons": {"evidence id": "max 15 words"}}],
+ "opportunities": [{"statement": "How might we ...", "basedOn": [0]}]}`
 
-export async function synthesizeInsights(settings: Settings, project: Project, signal?: AbortSignal) {
+export function synthesisPrompt(project: Project): Prompt {
   const ev = project.evidence.filter((e) => e.status !== 'rejected')
   const themes = project.themes.filter((t) => t.status !== 'rejected')
   const kept = project.insights.filter((i) => i.status !== 'suggested')
@@ -106,32 +122,79 @@ export async function synthesizeInsights(settings: Settings, project: Project, s
   const user = `Research question: ${project.question || 'not specified'}
 
 Themes:
-${themes.map((t) => `- ${t.id}: ${t.name} -> ${t.evidenceIds.join(', ')}`).join('\n')}
+${themes.map((t) => `- ${t.id}: ${t.name} -> ${t.evidenceIds.join(', ')}`).join('\n') || 'none yet (work from the evidence directly)'}
 
 Evidence:
 ${ev.map((e) => `- ${e.id} [${who(e)}]: "${e.quote}"`).join('\n')}
 
-Insights the researcher already decided on (do not repeat these):
-${kept.map((i) => `- ${i.statement}`).join('\n') || 'none'}
+Insights the researcher already decided on (do not repeat these; you may base opportunities on them by id):
+${kept.filter((i) => i.status !== 'rejected').map((i) => `- ${i.id}: ${i.statement}`).join('\n') || 'none'}
 
-Draft 3 to 6 new insights.`
-  const raw = parseJSON<Array<{ statement: string; themeIds?: string[]; supporting?: string[]; counter?: string[]; reasons?: Record<string, string> }>>(
-    await complete(settings, INSIGHT_SYSTEM + langRule(), user, signal),
-  )
-  const validE = new Set(ev.map((e) => e.id))
-  const validT = new Set(themes.map((t) => t.id))
-  const fresh: Insight[] = []
-  for (const r of Array.isArray(raw) ? raw : []) {
-    const supporting = [...new Set((r.supporting || []).filter((x) => validE.has(x)))]
-    // An insight with no evidence behind it is dropped, never shown.
-    if (!r.statement || !supporting.length) continue
-    const counter = [...new Set((r.counter || []).filter((x) => validE.has(x) && !supporting.includes(x)))]
-    const linkNotes = Object.fromEntries(Object.entries(r.reasons || {}).filter(([k, v]) => (supporting.includes(k) || counter.includes(k)) && typeof v === 'string'))
-    fresh.push({ id: uid('i'), statement: r.statement, themeIds: (r.themeIds || []).filter((x) => validT.has(x)), supporting, counter, linkNotes, origin: 'ai', status: 'suggested', isNew: true })
-  }
-  const replaced = project.insights.filter((i) => i.status === 'suggested').length
-  return { insights: [...kept, ...fresh], added: fresh.length, kept: kept.filter((i) => i.status !== 'rejected').length, replaced }
+Write key points for every theme, draft 3 to 6 new insights, and suggest 2 to 4 opportunities.`
+  return { system: SYNTH_SYSTEM + langRule(), user }
 }
+
+type SynthReply = {
+  themes?: Array<{ id: string; summary?: string }>
+  insights?: Array<{ statement: string; themeIds?: string[]; supporting?: string[]; counter?: string[]; reasons?: Record<string, string> }>
+  opportunities?: Array<{ statement: string; basedOn?: Array<number | string> }>
+}
+
+export function applySynthesis(project: Project, reply: string) {
+  const parsed = parseJSON<SynthReply | SynthReply['insights']>(reply)
+  const raw: SynthReply = Array.isArray(parsed) ? { insights: parsed } : parsed || {}
+  const ev = project.evidence.filter((e) => e.status !== 'rejected')
+  const validE = new Set(ev.map((e) => e.id))
+  const validT = new Set(project.themes.filter((t) => t.status !== 'rejected').map((t) => t.id))
+  const kept = project.insights.filter((i) => i.status !== 'suggested')
+
+  // Key points: only for themes that exist; never overwrite a locked theme's summary.
+  let summaries = 0
+  const themes = project.themes.map((t) => {
+    const s = raw.themes?.find((x) => x.id === t.id)?.summary
+    if (!s || !validT.has(t.id) || t.locked) return t
+    summaries++
+    return { ...t, summary: s }
+  })
+
+  // Insights: each must rest on at least one real quote.
+  const fresh: Insight[] = []
+  const indexToId = new Map<number, string>()
+  ;(raw.insights || []).forEach((r, k) => {
+    const supporting = [...new Set((r.supporting || []).filter((x) => validE.has(x)))]
+    if (!r.statement || !supporting.length) return
+    const counter = [...new Set((r.counter || []).filter((x) => validE.has(x) && !supporting.includes(x)))]
+    const linkNotes = Object.fromEntries(Object.entries(r.reasons || {}).filter(([id, v]) => (supporting.includes(id) || counter.includes(id)) && typeof v === 'string'))
+    const id = uid('i')
+    indexToId.set(k, id)
+    fresh.push({ id, statement: r.statement, themeIds: (r.themeIds || []).filter((x) => validT.has(x)), supporting, counter, linkNotes, origin: 'ai', status: 'suggested', isNew: true })
+  })
+
+  // Opportunities: each must point at an insight that exists.
+  const keptIds = new Set(kept.filter((i) => i.status !== 'rejected').map((i) => i.id))
+  const keptOpps = project.opportunities.filter((o) => o.status !== 'suggested')
+  const freshOpps: Opportunity[] = []
+  for (const o of raw.opportunities || []) {
+    const ids = [...new Set((o.basedOn || []).map((b) => (typeof b === 'number' ? indexToId.get(b) : keptIds.has(b) ? b : undefined)).filter(Boolean) as string[])]
+    if (!o.statement || !ids.length) continue
+    freshOpps.push({ id: uid('o'), statement: o.statement, insightIds: ids, origin: 'ai', status: 'suggested', isNew: true })
+  }
+
+  return {
+    themes, summaries,
+    insights: [...kept, ...fresh], added: fresh.length, kept: kept.filter((i) => i.status !== 'rejected').length,
+    replaced: project.insights.filter((i) => i.status === 'suggested').length,
+    opportunities: [...keptOpps, ...freshOpps], oppAdded: freshOpps.length,
+  }
+}
+
+export async function synthesizeInsights(settings: Settings, project: Project, signal?: AbortSignal) {
+  const pr = synthesisPrompt(project)
+  return applySynthesis(project, await complete(settings, pr.system, pr.user, signal))
+}
+
+/** One block of text to paste into an AI chat, for people without an API key. */
+export const chatPrompt = (p: Prompt) => `${p.system}\n\n---\n\n${p.user}\n\nReply with the JSON only, no explanation.`
 
 /** Guard against drawing insights from too little evidence. */
 export function evidenceSufficiency(project: Project) {

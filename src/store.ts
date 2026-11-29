@@ -59,7 +59,7 @@ interface State {
   editInsight: (id: string, statement: string, reason?: string) => void
   flipStance: (insightId: string, evidenceId: string) => void
   unlinkEvidence: (insightId: string, evidenceId: string) => void
-  addInsight: (statement: string, themeIds: string[]) => string
+  addInsight: (statement: string, themeIds: string[], supporting?: string[]) => string
   setInvestigation: (id: string, note?: string) => void
   startTest: () => void
   finishTest: () => void
@@ -69,7 +69,8 @@ interface State {
 
   clearNew: () => void
   setLastRun: (r?: RunSummary) => void
-  replaceAI: (patch: Partial<Pick<Project, 'evidence' | 'themes' | 'insights' | 'intercepted'>>) => void
+  replaceAI: (patch: Partial<Pick<Project, 'evidence' | 'themes' | 'insights' | 'intercepted' | 'opportunities'>>) => void
+  setOpportunityStatus: (id: string, status: Status) => void
 }
 
 const short = (q: string) => (q.length > 60 ? `${q.slice(0, 57)}…` : q)
@@ -262,11 +263,11 @@ export const useStore = create<State>()(
           log('researcher', T().unlinked, { kind: 'insight', id: iid })
         },
 
-        addInsight: (statement, themeIds) => {
+        addInsight: (statement, themeIds, explicit) => {
           const id = uid('i')
           const p = get().project
           const ok = new Set(p.evidence.filter((e) => e.status === 'confirmed' || e.status === 'edited').map((e) => e.id))
-          const supporting = [...new Set(p.themes.filter((t) => themeIds.includes(t.id)).flatMap((t) => t.evidenceIds).filter((x) => ok.has(x)))]
+          const supporting = explicit ?? [...new Set(p.themes.filter((t) => themeIds.includes(t.id)).flatMap((t) => t.evidenceIds).filter((x) => ok.has(x)))]
           patch((p) => ({ insights: [...p.insights, { id, statement, themeIds, supporting, counter: [], origin: 'researcher', status: 'confirmed' }] }))
           log('researcher', T().addedIn(short(statement)), { kind: 'insight', id })
           return id
@@ -299,20 +300,25 @@ export const useStore = create<State>()(
           const t = get().project.test
           if (t && !t.finishedAt && t.opened[id] && !t.located[id]) patch((p) => ({ test: { ...p.test!, located: { ...p.test!.located, [id]: Date.now() } } }))
         },
-        clearNew: () => patch((p) => ({ themes: p.themes.map((t) => (t.isNew ? { ...t, isNew: false } : t)), insights: p.insights.map((i) => (i.isNew ? { ...i, isNew: false } : i)), lastRun: undefined })),
+        setOpportunityStatus: (id, status) => {
+          const o = get().project.opportunities.find((x) => x.id === id)
+          patch((p) => ({ opportunities: p.opportunities.map((x) => (x.id === id ? { ...x, status, isNew: false } : x)) }))
+          if (o) log('researcher', (status === 'confirmed' ? T().confirmedOpp : status === 'rejected' ? T().rejectedOpp : T().reopenedOpp)(short(o.statement)))
+        },
+        clearNew: () => patch((p) => ({ themes: p.themes.map((t) => (t.isNew ? { ...t, isNew: false } : t)), insights: p.insights.map((i) => (i.isNew ? { ...i, isNew: false } : i)), opportunities: p.opportunities.map((o) => (o.isNew ? { ...o, isNew: false } : o)), lastRun: undefined })),
         setLastRun: (lastRun) => patch(() => ({ lastRun })),
         replaceAI: (ch) => patch(() => ({ ...ch })),
       }
     },
     {
       name: 'aro-v1',
-      version: 4,
+      version: 5,
       partialize: (s) => ({ project: s.project, settings: s.settings, lang: s.lang }),
       migrate: (old, version) => {
         const st = old as { project: Project; settings: Settings; lang?: Lang }
         const lang = st.lang || defaultLang()
-        if (version < 4) {
-          const project = st.project?.isDemo ? demoProject(lang) : { ...st.project, intercepted: st.project?.intercepted || [] }
+        if (version < 5) {
+          const project = st.project?.isDemo ? demoProject(lang) : { ...st.project, intercepted: st.project?.intercepted || [], opportunities: st.project?.opportunities || [] }
           return { ...st, lang, project }
         }
         return st
@@ -373,19 +379,35 @@ export function pendingFor(p: Project, step: Step) {
     case 'sources': return 0
     case 'evidence': return p.evidence.filter((e) => e.status === 'suggested').length
     case 'themes': return p.themes.filter((t) => t.status === 'suggested').length
-    case 'workspace': return p.insights.filter((i) => i.status === 'suggested').length
-    case 'validate': return p.insights.filter((i) => i.status !== 'rejected' && (i.status === 'suggested' || i.needsReview)).length
+    case 'workspace': return p.insights.filter((i) => i.status === 'suggested').length + p.opportunities.filter((o) => o.status === 'suggested').length
+    case 'validate': return p.insights.filter((i) => i.status !== 'rejected' && (i.status === 'suggested' || i.needsReview || !supported(i))).length
     case 'export': return 0
   }
 }
 
-export function stepDone(p: Project, step: Step) {
+export const supported = (i: Insight) => i.supporting.length > 0
+export const decidedInsights = (p: Project) => p.insights.filter((i) => i.status === 'confirmed' || i.status === 'edited')
+
+/** Whether a step has real output, not just an absence of drafts. */
+export function stepEmpty(p: Project, step: Step) {
   switch (step) {
-    case 'sources': return p.sources.length > 0
-    case 'evidence': return p.evidence.length > 0 && pendingFor(p, 'evidence') === 0
-    case 'themes': return p.themes.length > 0 && pendingFor(p, 'themes') === 0
-    case 'workspace': return p.insights.length > 0 && pendingFor(p, 'workspace') === 0
-    case 'validate': return p.insights.some((i) => i.status === 'confirmed' || i.status === 'edited') && pendingFor(p, 'validate') === 0
+    case 'sources': return !p.sources.length
+    case 'evidence': return !p.evidence.some((e) => e.status !== 'rejected')
+    case 'themes': return !p.themes.some((t) => t.status !== 'rejected' && t.evidenceIds.length)
+    case 'workspace': return !p.insights.length
+    case 'validate': return !p.insights.length
+    case 'export': return !decidedInsights(p).some(supported)
+  }
+}
+
+export function stepDone(p: Project, step: Step) {
+  if (stepEmpty(p, step)) return false
+  switch (step) {
+    case 'sources': return true
+    case 'evidence': return pendingFor(p, 'evidence') === 0 && p.evidence.some((e) => e.status === 'confirmed' || e.status === 'edited')
+    case 'themes': return pendingFor(p, 'themes') === 0
+    case 'workspace': return pendingFor(p, 'workspace') === 0 && decidedInsights(p).some(supported)
+    case 'validate': return pendingFor(p, 'validate') === 0 && decidedInsights(p).length > 0 && decidedInsights(p).every(supported)
     case 'export': return false
   }
 }
@@ -394,3 +416,15 @@ export function stepDone(p: Project, step: Step) {
 export const sourceLabel = (s?: Source) => (s ? s.participant || s.citation || s.title : '')
 /** "Paper · Chen & Li, 2024" */
 export const sourceMeta = (s: Source, T: Dict) => [T.type[s.type], s.participant, s.citation].filter(Boolean).join(' · ')
+
+/** Where a quote sits in its source: a PDF page if the text has page markers, otherwise a paragraph number. */
+export function locator(s: Source | undefined, quote: string, T: Dict) {
+  if (!s) return ''
+  const at = s.content.indexOf(quote)
+  if (at < 0) return ''
+  const before = s.content.slice(0, at)
+  const pages = [...before.matchAll(/\[Page (\d+)\]/g)]
+  if (pages.length) return T.loc.page(Number(pages[pages.length - 1][1]))
+  const done = before.split('\n').slice(0, -1).filter((x) => x.trim()).length
+  return T.loc.para(done + 1)
+}

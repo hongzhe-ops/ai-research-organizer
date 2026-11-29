@@ -50,10 +50,12 @@ const insightStage = (): Stage => ({
   label: getT().ai.drafting,
   run: async (signal, lines) => {
     const r = await synthesizeInsights(st().settings, st().project, signal)
-    st().replaceAI({ insights: r.insights })
-    st().log('ai', getT().log.synthesized(r.added))
+    st().replaceAI({ themes: r.themes, insights: r.insights, opportunities: r.opportunities })
+    st().log('ai', getT().log.synthesizedAll(r.summaries, r.added, r.oppAdded))
     const L = getT().runLines
+    if (r.summaries) lines.push(L.summaries(r.summaries))
     lines.push(L.insNew(r.added))
+    if (r.oppAdded) lines.push(L.oppNew(r.oppAdded))
     if (r.kept) lines.push(L.insKept(r.kept))
     if (r.replaced) lines.push(L.insReplaced(r.replaced))
   },

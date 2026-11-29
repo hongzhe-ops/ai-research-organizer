@@ -45,6 +45,7 @@ export function testProject(lang: Lang): Project {
     name: dict[lang].test.name,
     isDemo: false,
     insights: [byId('i2'), misread, i1, byId('i4'), over, byId('i3')],
+    opportunities: [],
     log: [],
     lastRun: undefined,
     test: {

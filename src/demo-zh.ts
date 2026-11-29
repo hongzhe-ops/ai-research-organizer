@@ -1,4 +1,4 @@
-import type { Insight, Intercepted, LogEntry, Source, Theme } from './types'
+import type { Insight, Intercepted, LogEntry, Opportunity, Source, Theme } from './types'
 
 /* 中文版演示研究。所有受访者和帖子均为虚构。每条引语都是原文中的连续片段（由 scripts/check-demo.ts 校验）。 */
 
@@ -160,4 +160,20 @@ export const logZh: LogEntry[] = [
 export const interceptedZh: Intercepted[] = [
   { id: 'x1', sourceId: 's1', quote: '客户从来不看我的邮件，所以我干脆不发了。', at: T0 + DAY + 3_600_000 },
   { id: 'x2', sourceId: 's4', quote: '只有打电话，客户才会认真对待反馈。', at: T0 + DAY + 3_600_000 },
+]
+
+const THEME_SUMMARY_ZH: Record<string, string> = {
+  t1: '反馈通过邮件、聊天、语音和截图传来，设计师在开始设计前要先花时间收集整理。',
+  t2: '利益相关者意见不一时，由设计师决定听谁的，而他们认为这不属于自己的职责。',
+  t3: '设计师自己保存确认记录，以便在发生争执时保护自己。',
+  t4: '客户回避需要注册的工具，倾向于继续使用熟悉的方式。',
+  t5: '尽早约定反馈的渠道和方式，可以避免大部分混乱。',
+  t6: '等待一个明确答复的时间，比修改设计本身还长。',
+}
+themesZh.forEach((t) => { t.summary = THEME_SUMMARY_ZH[t.id] })
+
+export const opportunitiesZh: Opportunity[] = [
+  { id: 'o1', statement: '我们可以如何让客户在自己习惯的渠道里给反馈，同时让设计师在一个地方看到全部意见？', insightIds: ['i1'], origin: 'ai', status: 'confirmed' },
+  { id: 'o2', statement: '我们可以如何把利益相关者之间的冲突呈现给客户，而不是由设计师替他们裁决？', insightIds: ['i2'], origin: 'ai', status: 'suggested' },
+  { id: 'o3', statement: '我们可以如何在不增加设计师负担的情况下，记录下谁批准了什么？', insightIds: ['i3'], origin: 'ai', status: 'suggested' },
 ]
