@@ -3,6 +3,7 @@ export type Lang = 'zh' | 'en'
 const en = {
   app: {
     newStudy: 'New study',
+    studies: 'My studies', help: 'Guide',
     name: 'Research Organizer', tagline: 'Trustworthy insights, faster', noQuestion: 'No research question yet', demoBadge: 'Demo study · fictional data',
     reset: 'Reset', resetConfirm: 'Reset the demo study? Your changes in this browser will be lost.', aiConnected: 'AI connected', connectAI: 'Connect AI', run: 'Run AI analysis',
     drafts: (n: number) => `${n} items to review`, dismiss: 'Dismiss', retry: 'Try again', switchLang: '中文', switchLangLabel: 'Switch to Chinese',
@@ -25,7 +26,26 @@ const en = {
   cite: { paper: 'Author, year and venue (optional)', review: 'Platform or source (optional)', web: 'Site or author (optional)' },
   citePh: { paper: 'e.g. Chen & Li, 2024, CHI, p. 5', review: 'e.g. App Store, support tickets', web: 'e.g. UX Collective' },
   textPh: { interview: 'Interviewer: …\nParticipant: …', observation: 'What happened, who did what, in what context…', paper: 'Paste the relevant passage from the paper…', survey: 'One answer per line…', review: 'One review or comment per line…', web: 'Paste the article or page text…', pdf: '', text: 'Paste any text…' },
-  newStudy: { title: 'Start a new study', name: 'Study name', namePh: 'e.g. How students plan group projects', question: 'Research question', questionPh: 'What do you want to find out?', questionHint: 'The AI uses this to judge what counts as relevant evidence.', note: 'The new study replaces the one currently in this browser. You can reload the demo study at any time from Settings.', create: 'Create study', errName: 'Give the study a name.' },
+  newStudy: { title: 'Start a new study', name: 'Study name', namePh: 'e.g. How students plan group projects', question: 'Research question', questionPh: 'What do you want to find out?', questionHint: 'The AI uses this to judge what counts as relevant evidence.', note: 'The new study is saved separately. Your current study stays in My studies, so you can come back to it.', create: 'Create study', errName: 'Give the study a name.' },
+  studies: {
+    title: 'My studies', hint: 'Studies are saved in this browser only. Clearing your browser data deletes them too.', current: 'Current', open: 'Open', del: 'Delete',
+    delConfirm: (n: string) => `Delete "${n}"? This can't be undone.`, confirmDel: 'Delete study', cancel: 'Keep it',
+    meta: (s: number, i: number, c: number) => `${s} sources, ${i} insights, ${c} decided`, updated: (d: string) => `Updated ${d}`,
+    empty: 'No other studies yet. When you start a new study, the current one is kept here.', newBtn: 'New study', demo: 'Open the demo study',
+    demoNote: 'The demo study and test mode are not saved here.', demoCurrent: 'You are looking at the demo study', opened: (n: string) => `Opened "${n}".`, deleted: (n: string) => `Deleted "${n}".`,
+  },
+  tour: {
+    skip: 'Skip guide', prev: 'Back', next: 'Next', done: 'Got it', count: (a: number, b: number) => `${a} of ${b}`,
+    steps: [
+      { title: 'Welcome to Research Organizer', body: 'It turns interviews, paper excerpts, reviews and notes into insights you can trust: the AI drafts, you decide, and every conclusion leads back to the original words. This 30-second guide shows you around. The study on screen is a demo, so feel free to try things.' },
+      { title: 'Six steps, in order', body: 'From importing sources to exporting conclusions. The pencil number beside a step is how many AI drafts are waiting for you; finished steps get a tick.' },
+      { title: 'Not sure what to do next?', body: 'This card always points to your next step. Press Continue to go straight there.' },
+      { title: 'Pencil and ink', body: 'Dashed pencil marks an AI draft nobody has checked yet. Solid ink marks a decision you made. Only ink goes into the export.' },
+      { title: 'Let the AI draft for you', body: 'Run the AI analysis here. No API key? Add your own under Connect AI, or choose "Use an AI chat" in any step and paste the prompt into Claude or another chat tool.' },
+      { title: 'All your studies live here', body: 'Every study is saved in this browser. Starting a new one never overwrites the last, so you can come back to any study later.' },
+      { title: 'See this guide again', body: 'Forgotten how something works? Open the guide from here at any time.' },
+    ],
+  },
   reader: { hint: 'Select a passage in the text to add it as evidence.', exact: 'Add selection', sentence: 'Expand to full sentence', open: 'Read and excerpt', workspace: 'View in workspace' },
   common: { confirm: 'Confirm', reject: 'Reject', reopen: 'Reopen', cancel: 'Cancel', save: 'Save', aiReason: 'AI reason', yourNote: 'Your note', addNote: 'Add note', editNote: 'Edit note', notePlaceholder: 'Why this matters, or what to watch out for', openSource: 'Open in workspace', close: 'Close', colon: ': ', newBadge: 'New' },
   overview: {
@@ -150,7 +170,7 @@ const en = {
     title: 'Settings', study: 'Study', name: 'Study name', question: 'Research question', questionHint: 'The AI uses this to decide what counts as relevant evidence.',
     ai: 'AI model', provider: 'Provider', key: 'API key', model: 'Model', modelHint: 'Use any model name your key has access to.',
     privacy: 'Your key stays in this browser and is sent only to the provider you choose. Research material is sent to that provider when you run AI analysis.',
-    newStudy: 'New empty study', newConfirm: 'Start a new empty study? The current study in this browser will be replaced.', loadDemo: 'Load demo study', save: 'Save settings', untitled: 'Untitled study',
+    newStudy: 'New empty study', newConfirm: 'Start a new empty study? The current one stays in My studies.', loadDemo: 'Load demo study', save: 'Save settings', untitled: 'Untitled study',
   },
   importer: {
     title: 'Import a source', tabText: 'Transcript or notes', tabPdf: 'PDF', tabWeb: 'Web page', titleF: 'Title', titlePh: 'e.g. Interview 03, Smith 2024 section 3', link: 'Link',
@@ -223,6 +243,7 @@ export type Dict = typeof en
 const zh: Dict = {
   app: {
     newStudy: '新建研究',
+    studies: '我的研究', help: '使用指引',
     name: '研究整理助手', tagline: '更快获得值得信任的洞察', noQuestion: '还没有填写研究问题', demoBadge: '演示研究 · 虚构数据',
     reset: '重置', resetConfirm: '要重置演示研究吗？你在这个浏览器里做的修改会丢失。', aiConnected: 'AI 已连接', connectAI: '连接 AI', run: '运行 AI 分析',
     drafts: (n) => `${n} 项待审核`, dismiss: '关闭', retry: '重试', switchLang: 'EN', switchLangLabel: '切换到英文',
@@ -245,7 +266,26 @@ const zh: Dict = {
   cite: { paper: '作者、年份与出处（选填）', review: '平台或来源（选填）', web: '网站或作者（选填）' },
   citePh: { paper: '例如：Chen & Li, 2024, CHI, 第 5 页', review: '例如：App Store、客服工单', web: '例如：少数派' },
   textPh: { interview: '访谈者：…\n受访者：…', observation: '发生了什么、谁做了什么、在什么情境下…', paper: '粘贴论文中的相关段落…', survey: '每条回答一行…', review: '每条评论一行…', web: '粘贴文章或网页正文…', pdf: '', text: '粘贴任何文字…' },
-  newStudy: { title: '新建研究', name: '研究名称', namePh: '例如：学生如何规划小组作业', question: '研究问题', questionPh: '你想弄清楚什么？', questionHint: 'AI 会根据它判断哪些内容算相关证据。', note: '新研究会替换这个浏览器里当前的研究。演示研究随时可以在设置中重新载入。', create: '创建研究', errName: '请给研究起个名字。' },
+  newStudy: { title: '新建研究', name: '研究名称', namePh: '例如：学生如何规划小组作业', question: '研究问题', questionPh: '你想弄清楚什么？', questionHint: 'AI 会根据它判断哪些内容算相关证据。', note: '新研究会单独保存，当前的研究会留在“我的研究”里，随时可以回来继续。', create: '创建研究', errName: '请给研究起个名字。' },
+  studies: {
+    title: '我的研究', hint: '研究只保存在当前这个浏览器里，清除浏览器数据会一并删除。', current: '当前', open: '打开', del: '删除',
+    delConfirm: (n) => `确定删除“${n}”吗？删除后无法恢复。`, confirmDel: '确定删除', cancel: '先不删',
+    meta: (s, i, c) => `${s} 份资料，${i} 条洞察，已决定 ${c} 条`, updated: (d) => `更新于 ${d}`,
+    empty: '还没有其他研究。新建研究时，当前的研究会自动保存到这里。', newBtn: '新建研究', demo: '打开演示研究',
+    demoNote: '演示研究和测试模式不会保存到这里。', demoCurrent: '你正在看演示研究', opened: (n) => `已打开“${n}”。`, deleted: (n) => `已删除“${n}”。`,
+  },
+  tour: {
+    skip: '跳过指引', prev: '上一步', next: '下一步', done: '开始使用', count: (a, b) => `${a} / ${b}`,
+    steps: [
+      { title: '欢迎使用研究整理助手', body: '它帮你把访谈、论文片段、用户评论等资料整理成值得信任的研究洞察：AI 负责起草，你负责判断，每条结论都能回到原话。花 30 秒带你认识一下。现在屏幕上是一份演示研究，可以随便试。' },
+      { title: '六步主线，按顺序走', body: '从导入资料到导出结论。步骤旁边的铅笔数字，表示还有几项 AI 草稿等你审核；完成的步骤会打勾。' },
+      { title: '不知道下一步做什么？', body: '这张卡片始终指向你该做的下一步，点“继续”就能直接进入。' },
+      { title: '铅笔与墨水', body: '虚线“铅笔”是还没人核对过的 AI 草稿，实线“墨水”是你做过的决定。导出时只会包含墨水内容。' },
+      { title: '让 AI 帮你起草', body: '在这里运行 AI 分析。没有 API key 也可以：在“连接 AI”里填入自己的 key，或在各步骤选择“用 AI 聊天工具”，把提示词复制到 Claude 网页版等聊天工具里。' },
+      { title: '你的研究都在这里', body: '每个研究都会保存在这个浏览器里。新建研究不会覆盖之前的，随时可以回来继续。' },
+      { title: '随时重看指引', body: '忘了怎么用？点这里可以再看一遍。' },
+    ],
+  },
   reader: { hint: '在原文中选中一段文字，就能加为证据。', exact: '按所选添加', sentence: '扩展为完整句子', open: '阅读原文并摘录', workspace: '在工作台中查看' },
   common: { confirm: '确认', reject: '否决', reopen: '重新打开', cancel: '取消', save: '保存', aiReason: 'AI 理由', yourNote: '你的备注', addNote: '添加备注', editNote: '修改备注', notePlaceholder: '为什么重要，或需要注意什么', openSource: '在工作台中查看', close: '关闭', colon: '：', newBadge: '新' },
   overview: {
@@ -370,7 +410,7 @@ const zh: Dict = {
     title: '设置', study: '研究', name: '研究名称', question: '研究问题', questionHint: 'AI 会根据它判断哪些内容算相关证据。',
     ai: 'AI 模型', provider: '服务商', key: 'API key', model: '模型', modelHint: '填写你的 key 可以使用的任意模型名称。',
     privacy: '你的 key 只保存在这个浏览器里，只会发送给你选择的服务商。运行 AI 分析时，研究资料会发送给该服务商。',
-    newStudy: '新建空白研究', newConfirm: '要新建一个空白研究吗？这个浏览器里当前的研究会被替换。', loadDemo: '载入演示研究', save: '保存设置', untitled: '未命名研究',
+    newStudy: '新建空白研究', newConfirm: '要新建一个空白研究吗？当前研究会保存在“我的研究”里。', loadDemo: '载入演示研究', save: '保存设置', untitled: '未命名研究',
   },
   importer: {
     title: '导入资料', tabText: '访谈记录或笔记', tabPdf: 'PDF', tabWeb: '网页', titleF: '标题', titlePh: '例如：访谈 03、某论文第 3 节', link: '链接',

@@ -116,6 +116,9 @@ export interface RunSummary {
 }
 
 export interface Project {
+  /** Stable id for studies kept in the study history. Demo and test projects have none. */
+  id?: string
+  updatedAt?: number
   name: string
   question: string
   isDemo: boolean

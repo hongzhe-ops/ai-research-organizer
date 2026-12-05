@@ -47,7 +47,7 @@ export function OverviewView() {
           <h1 className="max-w-2xl text-[32px] leading-[1.15] font-semibold tracking-[-0.02em]">{t.headline}</h1>
           <p className="mt-4 max-w-xl text-[14px] leading-relaxed text-muted">{t.intro}</p>
         </div>
-        <div className="rounded-xl bg-ink p-5 text-white">
+        <div data-tour="next" className="rounded-xl bg-ink p-5 text-white">
           <p className="text-xs text-white/70">{t.nextT}</p>
           <p className="mt-1 text-[18px] font-semibold"><span className="tabular-nums text-white/60">0{nextIdx + 1}</span> {T.steps[next].label}</p>
           <p className="mt-1.5 text-[13px] leading-relaxed text-white/80">{T.steps[next].guide}</p>

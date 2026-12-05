@@ -21,6 +21,13 @@ interface State {
   lang: Lang
   setLang: (l: Lang) => void
   project: Project
+  /** Other studies saved in this browser; the current one lives in `project`. */
+  archive: Project[]
+  /** Whether the first-run guide has been seen or skipped. */
+  tourDone: boolean
+  setTourDone: (v: boolean) => void
+  openStudy: (id: string) => void
+  deleteStudy: (id: string) => void
   settings: Settings
   nav: Nav
   /** Insights whose evidence the researcher has looked at in this session. */
@@ -82,7 +89,16 @@ const short = (q: string) => (q.length > 60 ? `${q.slice(0, 57)}…` : q)
 export const useStore = create<State>()(
   persist(
     (set, get) => {
-      const patch = (fn: (p: Project) => Partial<Project>) => set((s) => ({ project: { ...s.project, ...fn(s.project) } }))
+      const patch = (fn: (p: Project) => Partial<Project>) => set((s) => ({ project: { ...s.project, ...fn(s.project), updatedAt: Date.now() } }))
+      /** Keep the current study in the history before another one replaces it. Demo, test and untouched empty studies are not kept. */
+      const stash = () => {
+        const s = get()
+        const p = s.project
+        if (p.isDemo || p.test) return
+        if (!p.sources.length && !p.evidence.length && !p.insights.length && !p.log.length) return
+        const id = p.id || uid('p')
+        set({ archive: [{ ...p, id, updatedAt: p.updatedAt || Date.now() }, ...s.archive.filter((x) => x.id !== id)] })
+      }
       const T = () => dict[get().lang].log
       const log = (actor: Origin, text: string, target?: LogEntry['target']) =>
         patch((p) => ({ log: [{ id: uid('l'), at: Date.now(), actor, text, target }, ...p.log].slice(0, 500) }))
@@ -96,6 +112,16 @@ export const useStore = create<State>()(
         lang: defaultLang(),
         setLang: (lang) => set((s) => ({ lang, project: s.project.isDemo ? demoProject(lang) : s.project.test && !Object.keys(s.project.test.opened).length ? testProject(lang) : s.project, reviewed: s.project.isDemo ? [] : s.reviewed })),
         project: demoProject(defaultLang()),
+        archive: [],
+        tourDone: false,
+        setTourDone: (tourDone) => set({ tourDone }),
+        openStudy: (id) => {
+          const target = get().archive.find((x) => x.id === id)
+          if (!target) return
+          stash()
+          set((s) => ({ project: target, archive: s.archive.filter((x) => x.id !== id), reviewed: [], nav: { view: 'overview' } }))
+        },
+        deleteStudy: (id) => set((s) => ({ archive: s.archive.filter((x) => x.id !== id) })),
         settings: { provider: 'anthropic', apiKey: '', model: 'claude-sonnet-5-5' },
         nav: { view: 'overview' },
         reviewed: [],
@@ -104,9 +130,10 @@ export const useStore = create<State>()(
         setProgress: (progress) => set({ progress }),
         notify: (text, tone = 'ok', action) => set({ notice: text ? { text, tone, action } : undefined }),
         setSettings: (s) => set((st) => ({ settings: { ...st.settings, ...s } })),
-        loadDemo: () => set((s) => ({ project: demoProject(s.lang), reviewed: [], nav: { view: 'overview' } })),
+        loadDemo: () => { stash(); set((s) => ({ project: demoProject(s.lang), reviewed: [], nav: { view: 'overview' } })) },
         startEmpty: (name, question) => {
-          set((s) => ({ project: { ...emptyProject(s.lang), ...(name ? { name } : {}), ...(question ? { question } : {}) }, reviewed: [], nav: { view: 'sources' } }))
+          stash()
+          set((s) => ({ project: { ...emptyProject(s.lang), id: uid('p'), updatedAt: Date.now(), ...(name ? { name } : {}), ...(question ? { question } : {}) }, reviewed: [], nav: { view: 'sources' } }))
           if (name) log('researcher', T().newStudy(name))
         },
         renameProject: (name, question) => patch(() => ({ name, question })),
@@ -294,7 +321,7 @@ export const useStore = create<State>()(
           if (note === undefined) log('researcher', T().resumed(short(i.statement)), { kind: 'insight', id })
           else { log('researcher', T().parked(short(i.statement), note), { kind: 'insight', id }); markDecided(id) }
         },
-        startTest: () => set((s) => ({ project: testProject(s.lang), reviewed: [], nav: { view: 'workspace' } })),
+        startTest: () => { stash(); set((s) => ({ project: testProject(s.lang), reviewed: [], nav: { view: 'workspace' } })) },
         finishTest: () => patch((p) => (p.test ? { test: { ...p.test, finishedAt: Date.now() } } : {})),
         trackOpen: (id) => {
           const t = get().project.test
@@ -335,14 +362,19 @@ export const useStore = create<State>()(
     },
     {
       name: 'aro-v1',
-      version: 5,
-      partialize: (s) => ({ project: s.project, settings: s.settings, lang: s.lang }),
+      version: 6,
+      partialize: (s) => ({ project: s.project, settings: s.settings, lang: s.lang, archive: s.archive, tourDone: s.tourDone }),
       migrate: (old, version) => {
-        const st = old as { project: Project; settings: Settings; lang?: Lang }
+        let st = old as { project: Project; settings: Settings; lang?: Lang; archive?: Project[]; tourDone?: boolean }
         const lang = st.lang || defaultLang()
         if (version < 5) {
           const project = st.project?.isDemo ? demoProject(lang) : { ...st.project, intercepted: st.project?.intercepted || [], opportunities: st.project?.opportunities || [] }
-          return { ...st, lang, project }
+          st = { ...st, lang, project }
+        }
+        if (version < 6) {
+          const p = st.project
+          // Someone who already used the tool doesn't need the first-run guide forced on them.
+          st = { ...st, archive: [], tourDone: !!p && !p.isDemo, project: p && !p.isDemo && !p.test && !p.id ? { ...p, id: uid('p') } : p }
         }
         return st
       },

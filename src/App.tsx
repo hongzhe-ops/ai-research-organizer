@@ -1,8 +1,10 @@
-import { Check, FilePlus2, Languages, LayoutDashboard, Loader2, Pencil, RotateCcw, Settings as Cog, X } from 'lucide-react'
+import { Check, CircleHelp, FolderOpen, Languages, LayoutDashboard, Loader2, Pencil, RotateCcw, Settings as Cog, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { cancelRun, useAI } from './ai/useAI'
 import { NewStudyDialog } from './components/NewStudyDialog'
 import { SettingsDialog } from './components/SettingsDialog'
+import { StudiesDialog } from './components/StudiesDialog'
+import { Tour } from './components/Tour'
 import { TestBar, TestIntroDialog, TestResultsDialog } from './components/TestMode'
 import { Button, cx } from './components/ui'
 import { STEPS, pendingFor, stepDone, useStore, useT } from './store'
@@ -46,6 +48,12 @@ export default function App() {
   const t = useT()
   const [showSettings, setShowSettings] = useState(false)
   const [showNew, setShowNew] = useState(false)
+  const [showStudies, setShowStudies] = useState(false)
+  const tourDone = useStore((s) => s.tourDone)
+  const setTourDone = useStore((s) => s.setTourDone)
+  const [tour, setTour] = useState(!tourDone)
+  const openTour = () => { go({ view: 'overview' }); setTour(true) }
+  useEffect(() => { if (tour && nav.view !== 'overview') go({ view: 'overview' }) }, [tour]) // eslint-disable-line react-hooks/exhaustive-deps
   const ai = useAI(() => setShowSettings(true))
   useEffect(() => { document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en' }, [lang])
   useEffect(() => {
@@ -70,7 +78,7 @@ export default function App() {
             <LayoutDashboard size={16} /> {t.app.overview}
           </button>
           <p className="mt-4 mb-1 hidden px-3 text-[11px] font-medium text-muted md:block">{t.app.flow}</p>
-          <ol className="flex gap-1 md:block md:space-y-0.5">
+          <ol data-tour="steps" className="flex gap-1 md:block md:space-y-0.5">
             {STEPS.map((step, i) => {
               const active = nav.view === step
               const done = stepDone(project, step)
@@ -96,7 +104,7 @@ export default function App() {
             })}
           </ol>
         </nav>
-        <div className="mt-auto hidden border-t border-line p-4 text-xs leading-relaxed text-muted md:block">
+        <div data-tour="legend" className="mt-auto hidden border-t border-line p-4 text-xs leading-relaxed text-muted md:block">
           <div className="mb-2 flex items-center gap-2"><span className="pencil inline-block h-3 w-5 rounded-sm" /> {t.app.legendDraft}</div>
           <div className="flex items-center gap-2"><span className="ink inline-block h-3 w-5 rounded-sm" /> {t.app.legendInk}</div>
         </div>
@@ -114,9 +122,10 @@ export default function App() {
             <Languages size={14} /> {t.app.switchLang}
           </Button>
           {project.isDemo && <Button variant="ghost" size="sm" onClick={() => { if (confirm(t.app.resetConfirm)) loadDemo() }}><RotateCcw size={14} /> {t.app.reset}</Button>}
-          <Button variant="outline" size="sm" onClick={() => setShowNew(true)}><FilePlus2 size={14} /> {t.app.newStudy}</Button>
+          <Button variant="ghost" size="sm" data-tour="help" onClick={openTour} aria-label={t.app.help} title={t.app.help}><CircleHelp size={14} /> {t.app.help}</Button>
+          <Button variant="outline" size="sm" data-tour="studies" onClick={() => setShowStudies(true)}><FolderOpen size={14} /> {t.app.studies}</Button>
           <Button variant="outline" size="sm" onClick={() => setShowSettings(true)}><Cog size={14} /> {settings.apiKey ? t.app.aiConnected : t.app.connectAI}</Button>
-          <Button variant="primary" size="sm" disabled={!!progress} onClick={ai.all}>
+          <Button variant="primary" size="sm" data-tour="ai" disabled={!!progress} onClick={ai.all}>
             {progress ? <Loader2 size={14} className="animate-spin" /> : <Pencil size={14} />} {t.app.run}
           </Button>
         </header>
@@ -138,6 +147,8 @@ export default function App() {
       {testIntro && <TestIntroDialog onClose={() => setTestIntro(false)} />}
       {testResults && <TestResultsDialog onClose={() => setTestResults(false)} />}
       {showNew && <NewStudyDialog onClose={() => setShowNew(false)} />}
+      {showStudies && <StudiesDialog onClose={() => setShowStudies(false)} onNew={() => setShowNew(true)} />}
+      {tour && <Tour onClose={() => { setTour(false); setTourDone(true) }} />}
       <ProgressPanel />
       {notice && !progress && (
         <div role="status" className={cx('fixed right-4 bottom-4 z-[60] flex max-w-sm items-start gap-3 rounded-lg px-4 py-3 text-[13px] leading-snug shadow-lg print:hidden', notice.tone === 'error' ? 'bg-white text-text ring-1 ring-counter/40' : 'bg-ink text-white')}>
